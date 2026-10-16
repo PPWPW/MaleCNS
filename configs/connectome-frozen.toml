@@ -1,0 +1,20 @@
+# Adapter-only control on the same SYNTHETIC demonstration graph.
+[data]
+dataset = "data/processed/shallow-depth3.npz"
+
+[model]
+kind = "connectome"
+graph = "data/demo/synthetic-128.npz"
+internal_steps = 4
+ports = 16
+freeze_recurrent = true
+
+[training]
+seed = 42
+device = "auto"
+cpu_threads = 4
+epochs = 40
+batch_size = 128
+learning_rate = 0.001
+balance_depth = true
+output = "runs/connectome-frozen"

@@ -1,0 +1,20 @@
+# Stage 1: exact-distance warm start on the real MaleCNS subgraph.
+[data]
+dataset = "data/processed/shallow-depth4.npz"
+
+[model]
+kind = "connectome"
+graph = "data/processed/malecns-256.npz"
+internal_steps = 8
+ports = 16
+freeze_recurrent = false
+
+[training]
+seed = 42
+device = "auto"
+cpu_threads = 4
+epochs = 40
+batch_size = 256
+learning_rate = 0.001
+balance_depth = true
+output = "runs/course-supervised"

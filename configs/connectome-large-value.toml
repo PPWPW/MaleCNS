@@ -1,0 +1,34 @@
+# Actual deep-state training; scramble lengths are upper bounds, not labels.
+[data]
+dataset = "data/processed/shallow-depth5.npz"
+
+[training]
+init_checkpoint = "runs/large-supervised/best.pt"
+seed = 42
+device = "auto"
+cpu_threads = 4
+steps = 12000
+batch_size = 256
+learning_rate = 0.0001
+anchor_fraction = 0.25
+target_batch_size = 1024
+target_update_interval = 100
+eval_interval = 500
+gradient_clip = 1.0
+output = "runs/large-value"
+
+[sampling]
+initial_max_depth = 6
+max_depth = 16
+increment_every = 500
+max_rounds = 128
+
+[search_validation]
+seed = 4206
+depths = [8, 10, 12, 14]
+samples_per_depth = 2
+interval = 1000
+max_seconds = 3.0
+max_expansions = 20000
+heuristic_weight = 5.0
+expansion_batch_size = 32

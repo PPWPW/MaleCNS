@@ -1,0 +1,20 @@
+# Requires an actual graph produced by import-graph.
+[data]
+dataset = "data/processed/shallow-depth3.npz"
+
+[model]
+kind = "connectome"
+graph = "data/processed/malecns-256.npz"
+internal_steps = 8
+ports = 16
+freeze_recurrent = false
+
+[training]
+seed = 42
+device = "auto"
+cpu_threads = 4
+epochs = 40
+batch_size = 64
+learning_rate = 0.001
+balance_depth = true
+output = "runs/connectome-real"

@@ -1,0 +1,24 @@
+# Stage 2: online Bellman backups; generating lengths are NOT labels.
+[data]
+dataset = "data/processed/shallow-depth4.npz"
+
+[training]
+init_checkpoint = "runs/course-supervised/best.pt"
+seed = 42
+device = "auto"
+cpu_threads = 4
+steps = 10000
+batch_size = 256
+learning_rate = 0.0001
+anchor_fraction = 0.25
+target_batch_size = 256
+target_update_interval = 100
+eval_interval = 100
+gradient_clip = 1.0
+output = "runs/course-value"
+
+[sampling]
+initial_max_depth = 4
+max_depth = 12
+increment_every = 1000
+max_rounds = 128

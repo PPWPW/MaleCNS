@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "malecns-cube"
+version = "0.1.0"
+description = "Connectome-constrained networks for a fully observed virtual Rubik's Cube"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "torch>=2.3"]
+
+[project.optional-dependencies]
+data = ["pyarrow>=15"]
+
+[project.scripts]
+malecns-cube = "malecns_cube.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+malecns_cube = ["visualizer.html"]

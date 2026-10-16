@@ -1,0 +1,35 @@
+# Next stage: expanded real MaleCNS graph and deep-state value training.
+# The initialization is marked untrained and is never a deployment model.
+[data]
+dataset = "data/processed/shallow-depth5.npz"
+
+[training]
+init_checkpoint = "runs/xl-initialization/model.pt"
+seed = 44
+device = "auto"
+cpu_threads = 4
+steps = 60000
+batch_size = 256
+learning_rate = 0.00005
+anchor_fraction = 0.25
+target_batch_size = 1024
+target_update_interval = 250
+eval_interval = 1000
+gradient_clip = 1.0
+output = "runs/xl-value"
+
+[sampling]
+initial_max_depth = 6
+max_depth = 30
+increment_every = 500
+max_rounds = 128
+
+[search_validation]
+seed = 4207
+depths = [10, 14, 20, 25, 30, 100]
+samples_per_depth = 4
+interval = 5000
+max_seconds = 15.0
+max_expansions = 100000
+heuristic_weight = 5.0
+expansion_batch_size = 32
