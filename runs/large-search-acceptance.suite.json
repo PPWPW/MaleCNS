@@ -1,0 +1,324 @@
+{
+  "format_version": 1,
+  "settings": {
+    "seed": 4210,
+    "depths": [
+      10,
+      12,
+      14
+    ],
+    "samples_per_depth": 5,
+    "interval": 1000,
+    "max_seconds": 15.0,
+    "max_expansions": 100000,
+    "heuristic_weight": 5.0,
+    "expansion_batch_size": 32
+  },
+  "samples": [
+    {
+      "generating_depth": 10,
+      "sample": 0,
+      "scramble": [
+        "U2",
+        "B'",
+        "R",
+        "F'",
+        "R'",
+        "L",
+        "D'",
+        "F",
+        "L2",
+        "U"
+      ],
+      "state_hex": "030404010004030001020503010100000501050400030203010205050104050301000505020004020404040303020201020503000002",
+      "state_sha256": "751244d8156e8713abfff0996fa767e417be1a910c51af2decbf52498cadfe66"
+    },
+    {
+      "generating_depth": 10,
+      "sample": 1,
+      "scramble": [
+        "U2",
+        "B'",
+        "L2",
+        "F",
+        "R'",
+        "L2",
+        "F",
+        "B2",
+        "L",
+        "R'"
+      ],
+      "state_hex": "040102030002040405040303000100000302050203000202040001020405020305030401000100040401050103010502050503000501",
+      "state_sha256": "0d1adb0ec763702a97888a897d77b75171a9445b33a35525a2bc5a258c381251"
+    },
+    {
+      "generating_depth": 10,
+      "sample": 2,
+      "scramble": [
+        "U",
+        "L2",
+        "B'",
+        "R",
+        "D",
+        "F2",
+        "D",
+        "L",
+        "F2",
+        "U2"
+      ],
+      "state_hex": "020102020005010405000303040105000105000204050203030202010001030300040303040105000404030105010500000504040202",
+      "state_sha256": "d7076e42ad20bc67e430ca3be290250b6cbce96deb6acfcff3442963efcc0922"
+    },
+    {
+      "generating_depth": 10,
+      "sample": 3,
+      "scramble": [
+        "R2",
+        "D2",
+        "F",
+        "R'",
+        "B",
+        "U2",
+        "B2",
+        "R2",
+        "B",
+        "R'"
+      ],
+      "state_hex": "000102020002030403040401000104010000010302050202050502040103000305000305020105040403010103000304000505040205",
+      "state_sha256": "47fdb2b1228b84049ff770a4162c975695fdbb7ce113b35a99766ad71379f06e"
+    },
+    {
+      "generating_depth": 10,
+      "sample": 4,
+      "scramble": [
+        "U",
+        "L'",
+        "B2",
+        "L'",
+        "R2",
+        "D'",
+        "F",
+        "D'",
+        "L2",
+        "F"
+      ],
+      "state_hex": "020303020003040405010101040101040105020200040205030105010003030305000304000003000400040405020501020505000202",
+      "state_sha256": "a70e35fb65fcca05b7f1b8c4ac1e9ae3abfb14d3a39e26933e226450960e3e51"
+    },
+    {
+      "generating_depth": 12,
+      "sample": 0,
+      "scramble": [
+        "R2",
+        "F'",
+        "D",
+        "B'",
+        "L'",
+        "U2",
+        "R2",
+        "D2",
+        "L'",
+        "D2",
+        "L2",
+        "D2"
+      ],
+      "state_hex": "030104010004010401030202000103030500020502030205040205030101000303050305040000000401000405000502020502040401",
+      "state_sha256": "a016043566e2e176514acfbb1a3d3f923999239e243e8f9a459f4735e21d85af"
+    },
+    {
+      "generating_depth": 12,
+      "sample": 1,
+      "scramble": [
+        "D'",
+        "L'",
+        "B'",
+        "L",
+        "D2",
+        "B'",
+        "F'",
+        "D'",
+        "R2",
+        "U2",
+        "L2",
+        "D2"
+      ],
+      "state_hex": "000101040004050405030300040101000501000501010200040504020302000300030302050204000403040103020201050502030205",
+      "state_sha256": "fc60776e07e3e3137540cf86c9e0b42cc07b4df846f745d3cc8236c3dc7e3481"
+    },
+    {
+      "generating_depth": 12,
+      "sample": 2,
+      "scramble": [
+        "F2",
+        "L'",
+        "F",
+        "U'",
+        "D2",
+        "U'",
+        "D'",
+        "U'",
+        "D2",
+        "F2",
+        "D'",
+        "B2"
+      ],
+      "state_hex": "040400040000030304020501000104040403010103020202000500010305000305020204000305010403030102050202000505050101",
+      "state_sha256": "0a51f807b9d87c04fc8dbd65bf3756f346daa5ec6648d2495ed1ef3d0b57388a"
+    },
+    {
+      "generating_depth": 12,
+      "sample": 3,
+      "scramble": [
+        "B",
+        "R'",
+        "U",
+        "R2",
+        "B",
+        "U",
+        "F",
+        "L2",
+        "D2",
+        "U",
+        "L'",
+        "F'"
+      ],
+      "state_hex": "020305040000020203040200000104050303000102000205000103040504020305000105010001020401040305010403050504010302",
+      "state_sha256": "5b25900126720afca159bd141be90e1bf0db6b685bf42cded82f52c27c441347"
+    },
+    {
+      "generating_depth": 12,
+      "sample": 4,
+      "scramble": [
+        "B",
+        "R",
+        "F'",
+        "D'",
+        "R'",
+        "L'",
+        "R'",
+        "B",
+        "D2",
+        "F",
+        "D2",
+        "R2"
+      ],
+      "state_hex": "010302020002050203020101030101030503010401000204040304000505050304050102050000010404040002000203030505040000",
+      "state_sha256": "e10387da3f266f5f94f923de1ade4d9ffeb65b174f480d79e250e5a842d8a282"
+    },
+    {
+      "generating_depth": 14,
+      "sample": 0,
+      "scramble": [
+        "L",
+        "B",
+        "F'",
+        "R2",
+        "D'",
+        "F2",
+        "U",
+        "F'",
+        "U",
+        "B'",
+        "L",
+        "U",
+        "L'",
+        "U"
+      ],
+      "state_hex": "000000050004020005040201010100040301040503010202050503030302040304040302010400050403000001050202010501030205",
+      "state_sha256": "bebb018491f09669066b2afe424a4ad07538b420e9a7467489314c4df7243426"
+    },
+    {
+      "generating_depth": 14,
+      "sample": 1,
+      "scramble": [
+        "L2",
+        "B",
+        "R'",
+        "D'",
+        "L'",
+        "F'",
+        "B",
+        "R'",
+        "L'",
+        "B'",
+        "L'",
+        "F'",
+        "R",
+        "L'"
+      ],
+      "state_hex": "020403000003030304050201020100010101050500030201000505020100020303020203030104000404010004020504040505050400",
+      "state_sha256": "13c0a941f286bb799bbc67d8ba034932fa68a2bf14f6a323dfbfff3d7a938dce"
+    },
+    {
+      "generating_depth": 14,
+      "sample": 2,
+      "scramble": [
+        "B'",
+        "L",
+        "U2",
+        "F2",
+        "B'",
+        "F'",
+        "L'",
+        "B'",
+        "L2",
+        "R2",
+        "L2",
+        "U'",
+        "F'",
+        "L"
+      ],
+      "state_hex": "040300050004050400020002010104050304030304010202010200030401030305030000030001010400020202010105050505050204",
+      "state_sha256": "e6b3e65d4a3ec35026eadddbf2f3f303e06372a91d9a9bf7778bfad7370b6cae"
+    },
+    {
+      "generating_depth": 14,
+      "sample": 3,
+      "scramble": [
+        "U2",
+        "B2",
+        "F'",
+        "D'",
+        "U",
+        "R",
+        "F'",
+        "U2",
+        "B'",
+        "D2",
+        "R2",
+        "U",
+        "B'",
+        "F'"
+      ],
+      "state_hex": "040303000001030202040504050102010205010000020203010400030002050301050300020105000404040402050403030505010100",
+      "state_sha256": "85688b5bdacfe5e98837064997a347440ca4ec589e2ca9466df64b84df84a27b"
+    },
+    {
+      "generating_depth": 14,
+      "sample": 4,
+      "scramble": [
+        "U",
+        "B2",
+        "D'",
+        "F'",
+        "L2",
+        "R2",
+        "D'",
+        "R'",
+        "L2",
+        "U2",
+        "B2",
+        "D'",
+        "F2",
+        "D"
+      ],
+      "state_hex": "000003010004010505000202000101040505030404000201010505020003030303030100020302040404050200040204050503010201",
+      "state_sha256": "e9d9297a168dac6745c1685c7fd98a767d3e6f81951a8d8d5bd66142170a6bd1"
+    }
+  ],
+  "sha256": "8871033e1b73d2b18f325221c28a38f8db5e94a623d1778771176c9356486fd8",
+  "labels": "none; generating_depth is a scramble-length upper bound",
+  "isolation": "test parents and all 18 successors are disjoint from the complete exact dataset and the supplied search-validation parent/successor clusters",
+  "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE",
+  "purpose": "final search acceptance; not checkpoint selection"
+}

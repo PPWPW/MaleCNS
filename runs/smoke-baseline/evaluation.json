@@ -1,0 +1,89 @@
+{
+  "split": "test",
+  "states": 351,
+  "mae": 0.23364600539207458,
+  "rmse": 0.3227732181549072,
+  "per_depth_mae": {
+    "1": 0.11178606748580933,
+    "2": 0.35575050115585327,
+    "3": 0.22774218022823334
+  },
+  "graph_source": "MLP baseline",
+  "solver": {
+    "samples": 5,
+    "solved": 5,
+    "max_expansions": 5000,
+    "max_seconds_per_cube": 3.0,
+    "results": [
+      {
+        "exact_distance": 3,
+        "solved": true,
+        "moves": [
+          "U",
+          "B2",
+          "D"
+        ],
+        "expanded": 4,
+        "generated": 64,
+        "seconds": 0.004934799857437611,
+        "reason": "goal reached",
+        "heuristic": "MLP baseline"
+      },
+      {
+        "exact_distance": 3,
+        "solved": true,
+        "moves": [
+          "R'",
+          "F2",
+          "D'"
+        ],
+        "expanded": 3,
+        "generated": 49,
+        "seconds": 0.0012354999780654907,
+        "reason": "goal reached",
+        "heuristic": "MLP baseline"
+      },
+      {
+        "exact_distance": 3,
+        "solved": true,
+        "moves": [
+          "U",
+          "F'",
+          "R"
+        ],
+        "expanded": 3,
+        "generated": 49,
+        "seconds": 0.001445600064471364,
+        "reason": "goal reached",
+        "heuristic": "MLP baseline"
+      },
+      {
+        "exact_distance": 2,
+        "solved": true,
+        "moves": [
+          "F",
+          "U2"
+        ],
+        "expanded": 2,
+        "generated": 34,
+        "seconds": 0.0009675000328570604,
+        "reason": "goal reached",
+        "heuristic": "MLP baseline"
+      },
+      {
+        "exact_distance": 3,
+        "solved": true,
+        "moves": [
+          "R",
+          "D",
+          "F'"
+        ],
+        "expanded": 3,
+        "generated": 49,
+        "seconds": 0.0013530999422073364,
+        "reason": "goal reached",
+        "heuristic": "MLP baseline"
+      }
+    ]
+  }
+}

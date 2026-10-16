@@ -1,0 +1,38 @@
+[
+  {
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "nodes": 1024,
+    "edges": 47482,
+    "inhibitory_nodes": 493,
+    "seconds": 5.545213,
+    "graph_sha256": "eb9e080fe72a4f260b2875cf16d7ce4552bb918a8ac8e67a84afa90cb71b4d45",
+    "strongly_connected_components": 2,
+    "largest_scc_nodes": 1023,
+    "internal_steps": 12,
+    "coverage_64": 1.0,
+    "coverage_128": 1.0,
+    "effective_nodes": 1023,
+    "selection": "lowest sorted eligible IDs; isolated nodes removed",
+    "min_synapses": 1,
+    "rows_scanned": 151856684
+  },
+  {
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "nodes": 2048,
+    "edges": 141849,
+    "inhibitory_nodes": 911,
+    "seconds": 6.3974735,
+    "graph_sha256": "8d4346bb07f10b4bff581e5939979ced84985e043acce2915d8ffc957fa8b6fd",
+    "strongly_connected_components": 1,
+    "largest_scc_nodes": 2048,
+    "internal_steps": 12,
+    "coverage_64": 1.0,
+    "coverage_128": 1.0,
+    "effective_nodes": 2048,
+    "selection": "lowest sorted eligible IDs; isolated nodes removed",
+    "min_synapses": 1,
+    "rows_scanned": 151856684
+  }
+]

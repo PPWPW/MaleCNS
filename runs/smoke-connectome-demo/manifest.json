@@ -1,0 +1,62 @@
+{
+  "config": {
+    "data": {
+      "dataset": "data/processed/shallow-depth3.npz"
+    },
+    "model": {
+      "kind": "connectome",
+      "graph": "data/demo/synthetic-128.npz",
+      "internal_steps": 4,
+      "ports": 16,
+      "freeze_recurrent": false
+    },
+    "training": {
+      "seed": 42,
+      "device": "auto",
+      "cpu_threads": 4,
+      "epochs": 40,
+      "batch_size": 128,
+      "learning_rate": 0.001,
+      "balance_depth": true,
+      "output": "runs/connectome-demo"
+    }
+  },
+  "seed": 42,
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "dataset": {
+    "format_version": 1,
+    "metric": "face-turn",
+    "labels": "exact BFS distance",
+    "max_exact_depth": 3,
+    "seed": 42,
+    "states": 3502,
+    "depth_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 243,
+      "3": 3240
+    },
+    "splits": {
+      "train": 2801,
+      "val": 350,
+      "test": 351
+    },
+    "sha256": "f448f6b713a9e71b9260e9b2c26b0363d3e87bdb17b3b040fd69883d4e757237"
+  },
+  "graph": {
+    "source": "SYNTHETIC DEMO - NOT MaleCNS",
+    "synthetic": true,
+    "seed": 42,
+    "selection": "directed ring plus seeded random edges",
+    "nodes": 128,
+    "edges": 768,
+    "contact_sum": 7560.0,
+    "sha256": "802f23e855ccd754b39319538175797e3839bfd3f4d40df477cbf99fcd0cbcbd",
+    "inhibitory_nodes": 21
+  },
+  "trainable_parameters": 6241,
+  "epochs": 12,
+  "output": "D:\\MaleCNS\\runs\\smoke-connectome-demo",
+  "learning": "supervised exact shallow distances, not reinforcement learning"
+}

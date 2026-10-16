@@ -1,0 +1,16 @@
+[data]
+dataset = "D:\\MaleCNS\\data\\processed\\shallow-depth4.npz"
+
+[model]
+kind = "mlp"
+hidden_size = 28
+
+[training]
+seed = 42
+device = "auto"
+cpu_threads = 4
+epochs = 12
+batch_size = 256
+learning_rate = 0.001
+balance_depth = true
+output = "D:\\MaleCNS\\runs\\real-benchmark\\mlp-seed42"

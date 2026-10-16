@@ -1,0 +1,9 @@
+{
+  "best_val_mae": 0.3178846836090088,
+  "epochs": 40,
+  "checkpoint": "D:\\MaleCNS\\runs\\course-supervised\\best.pt",
+  "graph_source": "MaleCNS v1.0",
+  "seconds": 87.61889169999995,
+  "training_states_per_second": 17070.747768885565,
+  "peak_cuda_memory_mib": 25.17138671875
+}

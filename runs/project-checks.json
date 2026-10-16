@@ -1,0 +1,77 @@
+{
+  "date": "2026-10-12",
+  "project": "MaleCNS Cube",
+  "application_url": "http://127.0.0.1:8765/",
+  "model": {
+    "checkpoint": "models/malecns-cube.pt",
+    "source_checkpoint": "runs/course-value-pilot/best.pt",
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "nodes": 256,
+    "edges": 4240,
+    "parameters": 9969,
+    "bytes": 219619,
+    "sha256": "a5d412e52009d88fe0a5bdbd491498024a1363cb4de7053ac7fd3c6568cc6076",
+    "device": "cuda",
+    "learning": "anchored fitted value iteration v1",
+    "selected_step": 100,
+    "validation_mae": 0.3099936544895172
+  },
+  "automated_tests": {
+    "command": ".\\scripts\\run.ps1 test",
+    "passed": 57,
+    "failed": 0,
+    "reported_seconds": 4.617
+  },
+  "browser_checks": [
+    {
+      "case": "model-guided solve and automatic replay",
+      "scramble": ["R", "U", "F", "L"],
+      "solution": ["L'", "F'", "U'", "R'"],
+      "expanded": 4,
+      "generated": 64,
+      "seconds_display": 0.02,
+      "final_state": "solved",
+      "final_cursor": "4 / 4",
+      "message": "已找到 4 步复原路径 · 用时 0.02 秒 · 魔方已复原。",
+      "screenshot": "runs/project-preview.png"
+    },
+    {
+      "case": "expansion budget exhausted",
+      "scramble": ["R", "U", "F", "L", "D", "B", "R", "U"],
+      "max_seconds": 15,
+      "max_expansions": 1,
+      "expanded": 1,
+      "generated": 19,
+      "state_preserved": true,
+      "final_cursor": "8 / 8",
+      "solution_not_loaded": true,
+      "message": "本次搜索预算内未找到解。可以增加搜索时间或搜索状态数，或尝试较少的打乱动作。"
+    },
+    {
+      "case": "cancel running search",
+      "scramble": ["R", "U", "F", "L", "D", "B", "R", "U"],
+      "max_seconds": 60,
+      "max_expansions": 200000,
+      "expanded_display": 3146,
+      "generated_display": 42448,
+      "state_preserved": true,
+      "final_cursor": "8 / 8",
+      "controls_reenabled": true,
+      "subsequent_search_succeeded": true,
+      "message": "搜索已取消，魔方状态已保留。"
+    },
+    {
+      "case": "manual turn invalidates old solver result",
+      "action_after_solved": "R",
+      "old_progress_hidden": true,
+      "message": "状态已改变，可以重新求解。",
+      "subsequent_solution": ["R'"],
+      "expanded": 1,
+      "generated": 19,
+      "final_state": "solved"
+    }
+  ],
+  "browser_warning_or_error_logs": [],
+  "scope": "Functional acceptance of individual cases; no deep-scramble success-rate or shortest-solution claim."
+}

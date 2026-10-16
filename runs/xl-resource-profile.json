@@ -1,0 +1,24 @@
+{
+  "nodes": 4096,
+  "edges": 396317,
+  "parameters": 1001630,
+  "internal_steps": 12,
+  "ports": 128,
+  "encoder_hidden": 1024,
+  "readout_hidden": 1024,
+  "train_batch_size": 256,
+  "target_batch_size": 1024,
+  "seconds_per_value_update": [
+    0.20138080000469927,
+    0.20188049999705981,
+    0.19771449999825563,
+    0.19844790000934154,
+    0.1935133999941172,
+    0.1930632000003243
+  ],
+  "mean_seconds_per_value_update": 0.19766671666729962,
+  "peak_allocated_cuda_mib": 382.56396484375,
+  "peak_reserved_cuda_mib": 420.0,
+  "finite_loss": true,
+  "note": "Hardware calibration only; random initialization not deployed or reported as trained."
+}

@@ -1,0 +1,388 @@
+{
+  "learning": "anchored fitted value iteration v1",
+  "steps": 12000,
+  "best_step": 0,
+  "best_val_mae": 0.07324311137199402,
+  "last_val_mae": 0.4606238007545471,
+  "checkpoint": "D:\\MaleCNS\\runs\\large-value\\best.pt",
+  "last_checkpoint": "D:\\MaleCNS\\runs\\large-value\\last.pt",
+  "seconds": 1312.3649325000006,
+  "training_states_per_second": 2340.812314477397,
+  "peak_cuda_memory_mib": 148.8857421875,
+  "graph_source": "MaleCNS v1.0",
+  "search_checkpoint": "D:\\MaleCNS\\runs\\large-value\\best-search.pt",
+  "best_search_step": 10000,
+  "best_search_validation": {
+    "suite_sha256": "77a297931999d1d791353229315d122a471846c4e0cd48006d80497b893ef186",
+    "samples": 8,
+    "solved": 5,
+    "weighted_solved": 48,
+    "successful_path_length": 53,
+    "successful_expansions": 1695,
+    "seconds": 9.792668999998568,
+    "val_mae": 0.44193512201309204,
+    "per_generating_depth": {
+      "8": {
+        "samples": 2,
+        "solved": 2
+      },
+      "10": {
+        "samples": 2,
+        "solved": 2
+      },
+      "12": {
+        "samples": 2,
+        "solved": 1
+      },
+      "14": {
+        "samples": 2,
+        "solved": 0
+      }
+    },
+    "has_success_evidence": true,
+    "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE",
+    "results": [
+      {
+        "generating_depth": 8,
+        "sample": 0,
+        "state_sha256": "fb3c0af99e1f2fa73a5c1a9475e81fa3f7ad482ab7a626a6cff9ce3e6ae44098",
+        "solved": true,
+        "moves": [
+          "D2",
+          "L2",
+          "U2",
+          "D'",
+          "R'",
+          "F2",
+          "D",
+          "F"
+        ],
+        "expanded": 211,
+        "generated": 2963,
+        "seconds": 0.10015399999974761,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 8,
+        "sample": 1,
+        "state_sha256": "7c01045ba4d1f3cec814e60d0a7200a6120afbb911923a0e1924e5771bfd83d9",
+        "solved": true,
+        "moves": [
+          "B2",
+          "U'",
+          "L2",
+          "F2",
+          "U2",
+          "F",
+          "L2",
+          "F"
+        ],
+        "expanded": 211,
+        "generated": 2966,
+        "seconds": 0.09155330000066897,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 0,
+        "state_sha256": "880a8ad9b59d4f41b1be6fd1d738f8eedfafbdb7ee5bf2fed804c59533a89f6d",
+        "solved": true,
+        "moves": [
+          "D2",
+          "B'",
+          "R",
+          "L2",
+          "B2",
+          "F'",
+          "U2",
+          "R",
+          "B'",
+          "R'"
+        ],
+        "expanded": 275,
+        "generated": 3896,
+        "seconds": 0.12166309999884106,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 1,
+        "state_sha256": "2b4026f15808f8b1bf964e92543fe8421244467fca5b0850ee34bc1954da7be7",
+        "solved": true,
+        "moves": [
+          "U'",
+          "B",
+          "L",
+          "F'",
+          "D2",
+          "F2",
+          "U2",
+          "F'",
+          "R",
+          "D2"
+        ],
+        "expanded": 275,
+        "generated": 3861,
+        "seconds": 0.1190299000008963,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 0,
+        "state_sha256": "0b276e8a1a21732af509b9c93e11749836f3b1ed2835987f3b6d8ba791363d3a",
+        "solved": false,
+        "moves": [],
+        "expanded": 6739,
+        "generated": 96527,
+        "seconds": 3.0103131999967445,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 1,
+        "state_sha256": "f1a905a6cf2aaa2b17c172fa672cdfabd68b1959ca6294dda4b61d6c7746da94",
+        "solved": true,
+        "moves": [
+          "R'",
+          "F",
+          "L2",
+          "F",
+          "L'",
+          "F",
+          "B2",
+          "U2",
+          "D2",
+          "L2",
+          "F'",
+          "B",
+          "L",
+          "B2",
+          "F2",
+          "R'",
+          "U2"
+        ],
+        "expanded": 723,
+        "generated": 10207,
+        "seconds": 0.32561139999961597,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 0,
+        "state_sha256": "abf76b5c445585c4945f2f4652622501093b6e77583867a77eca5f831ff2f0f8",
+        "solved": false,
+        "moves": [],
+        "expanded": 6867,
+        "generated": 96624,
+        "seconds": 3.00939279999875,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 1,
+        "state_sha256": "e580d799ca05eebdb293bc81fe925156bed7cd991cbf2ac4297e7ec2a9821589",
+        "solved": false,
+        "moves": [],
+        "expanded": 6355,
+        "generated": 91221,
+        "seconds": 3.014951300003304,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      }
+    ]
+  },
+  "last_search_validation": {
+    "suite_sha256": "77a297931999d1d791353229315d122a471846c4e0cd48006d80497b893ef186",
+    "samples": 8,
+    "solved": 5,
+    "weighted_solved": 48,
+    "successful_path_length": 53,
+    "successful_expansions": 2175,
+    "seconds": 10.069235599999956,
+    "val_mae": 0.4606238007545471,
+    "per_generating_depth": {
+      "8": {
+        "samples": 2,
+        "solved": 2
+      },
+      "10": {
+        "samples": 2,
+        "solved": 2
+      },
+      "12": {
+        "samples": 2,
+        "solved": 1
+      },
+      "14": {
+        "samples": 2,
+        "solved": 0
+      }
+    },
+    "has_success_evidence": true,
+    "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE",
+    "results": [
+      {
+        "generating_depth": 8,
+        "sample": 0,
+        "state_sha256": "fb3c0af99e1f2fa73a5c1a9475e81fa3f7ad482ab7a626a6cff9ce3e6ae44098",
+        "solved": true,
+        "moves": [
+          "D2",
+          "L2",
+          "U2",
+          "D'",
+          "R'",
+          "F2",
+          "D",
+          "F"
+        ],
+        "expanded": 211,
+        "generated": 2959,
+        "seconds": 0.10694259999945643,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 8,
+        "sample": 1,
+        "state_sha256": "7c01045ba4d1f3cec814e60d0a7200a6120afbb911923a0e1924e5771bfd83d9",
+        "solved": true,
+        "moves": [
+          "B2",
+          "U'",
+          "L2",
+          "F2",
+          "U2",
+          "F",
+          "L2",
+          "F"
+        ],
+        "expanded": 211,
+        "generated": 2970,
+        "seconds": 0.10323639999842271,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 0,
+        "state_sha256": "880a8ad9b59d4f41b1be6fd1d738f8eedfafbdb7ee5bf2fed804c59533a89f6d",
+        "solved": true,
+        "moves": [
+          "D2",
+          "B'",
+          "R",
+          "L2",
+          "B2",
+          "F'",
+          "U2",
+          "R",
+          "B'",
+          "R'"
+        ],
+        "expanded": 275,
+        "generated": 3884,
+        "seconds": 0.14013550000163377,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 1,
+        "state_sha256": "2b4026f15808f8b1bf964e92543fe8421244467fca5b0850ee34bc1954da7be7",
+        "solved": true,
+        "moves": [
+          "U'",
+          "B",
+          "L",
+          "F'",
+          "D2",
+          "F2",
+          "U2",
+          "F'",
+          "R",
+          "D2"
+        ],
+        "expanded": 275,
+        "generated": 3865,
+        "seconds": 0.13340949999837903,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 0,
+        "state_sha256": "0b276e8a1a21732af509b9c93e11749836f3b1ed2835987f3b6d8ba791363d3a",
+        "solved": false,
+        "moves": [],
+        "expanded": 6419,
+        "generated": 91795,
+        "seconds": 3.006874800001242,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 1,
+        "state_sha256": "f1a905a6cf2aaa2b17c172fa672cdfabd68b1959ca6294dda4b61d6c7746da94",
+        "solved": true,
+        "moves": [
+          "R'",
+          "F",
+          "L2",
+          "F",
+          "L'",
+          "F",
+          "B2",
+          "U2",
+          "D2",
+          "L2",
+          "F'",
+          "B",
+          "L",
+          "B2",
+          "F2",
+          "R'",
+          "U2"
+        ],
+        "expanded": 1203,
+        "generated": 16995,
+        "seconds": 0.567654999998922,
+        "reason": "goal reached",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 0,
+        "state_sha256": "abf76b5c445585c4945f2f4652622501093b6e77583867a77eca5f831ff2f0f8",
+        "solved": false,
+        "moves": [],
+        "expanded": 6643,
+        "generated": 94775,
+        "seconds": 3.007518100002926,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 1,
+        "state_sha256": "e580d799ca05eebdb293bc81fe925156bed7cd991cbf2ac4297e7ec2a9821589",
+        "solved": false,
+        "moves": [],
+        "expanded": 6835,
+        "generated": 98032,
+        "seconds": 3.0034636999989743,
+        "reason": "time budget exhausted",
+        "heuristic": "fixed held-out search validation"
+      }
+    ]
+  },
+  "search_validation_has_success_evidence": true
+}

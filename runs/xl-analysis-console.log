@@ -1,0 +1,117 @@
+{
+  "output": "D:\\MaleCNS\\runs\\xl-training-analysis.json",
+  "diagnostics": [
+    {
+      "step": 5000,
+      "shallow_neighbor_accuracy": 1.0,
+      "greedy_solved": 0,
+      "greedy_cycles": 24,
+      "deep_estimates": {
+        "10": {
+          "samples": 4,
+          "estimated_h_mean": 8.117485046386719,
+          "estimated_h_std": 1.80027437210083,
+          "self_bellman_abs_residual_mean": 0.23984062671661377,
+          "input_clamped_fraction": 0.498046875,
+          "output_clamped_fraction": 0.0
+        },
+        "14": {
+          "samples": 4,
+          "estimated_h_mean": 8.052492141723633,
+          "estimated_h_std": 1.0652971267700195,
+          "self_bellman_abs_residual_mean": 0.3030017614364624,
+          "input_clamped_fraction": 0.51171875,
+          "output_clamped_fraction": 0.0
+        },
+        "20": {
+          "samples": 4,
+          "estimated_h_mean": 9.931711196899414,
+          "estimated_h_std": 0.5064688324928284,
+          "self_bellman_abs_residual_mean": 0.45119190216064453,
+          "input_clamped_fraction": 0.607421875,
+          "output_clamped_fraction": 0.0
+        },
+        "25": {
+          "samples": 4,
+          "estimated_h_mean": 9.277978897094727,
+          "estimated_h_std": 0.6009193062782288,
+          "self_bellman_abs_residual_mean": 0.35933947563171387,
+          "input_clamped_fraction": 0.56640625,
+          "output_clamped_fraction": 0.0
+        },
+        "30": {
+          "samples": 4,
+          "estimated_h_mean": 10.169782638549805,
+          "estimated_h_std": 0.32361602783203125,
+          "self_bellman_abs_residual_mean": 0.14559459686279297,
+          "input_clamped_fraction": 0.607421875,
+          "output_clamped_fraction": 0.0
+        },
+        "100": {
+          "samples": 4,
+          "estimated_h_mean": 9.870366096496582,
+          "estimated_h_std": 0.4174199402332306,
+          "self_bellman_abs_residual_mean": 0.3217740058898926,
+          "input_clamped_fraction": 0.58984375,
+          "output_clamped_fraction": 0.0
+        }
+      }
+    },
+    {
+      "step": 60000,
+      "shallow_neighbor_accuracy": 1.0,
+      "greedy_solved": 0,
+      "greedy_cycles": 24,
+      "deep_estimates": {
+        "10": {
+          "samples": 4,
+          "estimated_h_mean": 8.808425903320312,
+          "estimated_h_std": 2.4097485542297363,
+          "self_bellman_abs_residual_mean": 0.10036659240722656,
+          "input_clamped_fraction": 0.5234375,
+          "output_clamped_fraction": 0.0
+        },
+        "14": {
+          "samples": 4,
+          "estimated_h_mean": 8.313600540161133,
+          "estimated_h_std": 1.5619871616363525,
+          "self_bellman_abs_residual_mean": 0.29198241233825684,
+          "input_clamped_fraction": 0.513671875,
+          "output_clamped_fraction": 0.0
+        },
+        "20": {
+          "samples": 4,
+          "estimated_h_mean": 11.114798545837402,
+          "estimated_h_std": 0.6041966676712036,
+          "self_bellman_abs_residual_mean": 0.2772197723388672,
+          "input_clamped_fraction": 0.583984375,
+          "output_clamped_fraction": 0.0
+        },
+        "25": {
+          "samples": 4,
+          "estimated_h_mean": 10.131510734558105,
+          "estimated_h_std": 0.8383234739303589,
+          "self_bellman_abs_residual_mean": 0.33635568618774414,
+          "input_clamped_fraction": 0.5625,
+          "output_clamped_fraction": 0.0
+        },
+        "30": {
+          "samples": 4,
+          "estimated_h_mean": 11.059288024902344,
+          "estimated_h_std": 0.2908651828765869,
+          "self_bellman_abs_residual_mean": 0.3399958610534668,
+          "input_clamped_fraction": 0.595703125,
+          "output_clamped_fraction": 0.0
+        },
+        "100": {
+          "samples": 4,
+          "estimated_h_mean": 11.100329399108887,
+          "estimated_h_std": 0.8725016117095947,
+          "self_bellman_abs_residual_mean": 0.2252037525177002,
+          "input_clamped_fraction": 0.58984375,
+          "output_clamped_fraction": 0.0
+        }
+      }
+    }
+  ]
+}

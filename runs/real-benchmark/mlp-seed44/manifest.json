@@ -1,0 +1,52 @@
+{
+  "config": {
+    "data": {
+      "dataset": "D:\\MaleCNS\\data\\processed\\shallow-depth4.npz"
+    },
+    "model": {
+      "kind": "mlp",
+      "hidden_size": 28
+    },
+    "training": {
+      "seed": 44,
+      "device": "auto",
+      "cpu_threads": 4,
+      "epochs": 12,
+      "batch_size": 256,
+      "learning_rate": 0.001,
+      "balance_depth": true,
+      "output": "D:\\MaleCNS\\runs\\real-benchmark\\mlp-seed44"
+    }
+  },
+  "seed": 44,
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "dataset": {
+    "format_version": 1,
+    "metric": "face-turn",
+    "labels": "exact BFS distance",
+    "max_exact_depth": 4,
+    "seed": 42,
+    "states": 46741,
+    "depth_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 243,
+      "3": 3240,
+      "4": 43239
+    },
+    "splits": {
+      "train": 37393,
+      "val": 4674,
+      "test": 4674
+    },
+    "sha256": "c6e5101416eaabf66a75efb6cfa0b59ff678d4f80f47e0be6d32ff7e6414d756",
+    "split_sha256": "1d854ffcf8184755ecb4afb7cd1c53017b68a7a57e5022de7217cec69311cc46"
+  },
+  "graph": null,
+  "trainable_parameters": 9941,
+  "total_parameters": 9941,
+  "epochs": 12,
+  "output": "D:\\MaleCNS\\runs\\real-benchmark\\mlp-seed44",
+  "learning": "supervised exact shallow distances, not reinforcement learning"
+}

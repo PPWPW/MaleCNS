@@ -1,0 +1,9 @@
+{
+  "best_val_mae": 0.3590218722820282,
+  "epochs": 12,
+  "checkpoint": "D:\\MaleCNS\\runs\\real-benchmark\\real-seed43\\best.pt",
+  "graph_source": "MaleCNS v1.0",
+  "seconds": 34.25977929999999,
+  "training_states_per_second": 13097.457402476615,
+  "peak_cuda_memory_mib": 25.21142578125
+}

@@ -1,0 +1,9 @@
+{
+  "best_val_mae": 0.31556153297424316,
+  "epochs": 12,
+  "checkpoint": "D:\\MaleCNS\\runs\\real-benchmark\\mlp-seed43\\best.pt",
+  "graph_source": "MLP baseline",
+  "seconds": 4.95885219999991,
+  "training_states_per_second": 90487.87539987743,
+  "peak_cuda_memory_mib": 18.4970703125
+}

@@ -1,0 +1,9 @@
+{
+  "best_val_mae": 0.3406669497489929,
+  "epochs": 12,
+  "checkpoint": "D:\\MaleCNS\\runs\\real-benchmark\\rewired-seed42\\best.pt",
+  "graph_source": "REWIRED CONTROL of MaleCNS v1.0",
+  "seconds": 34.00192590000006,
+  "training_states_per_second": 13196.781891698647,
+  "peak_cuda_memory_mib": 25.2939453125
+}

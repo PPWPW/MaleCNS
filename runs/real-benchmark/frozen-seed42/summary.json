@@ -1,0 +1,9 @@
+{
+  "best_val_mae": 0.5696712136268616,
+  "epochs": 12,
+  "checkpoint": "D:\\MaleCNS\\runs\\real-benchmark\\frozen-seed42\\best.pt",
+  "graph_source": "MaleCNS v1.0",
+  "seconds": 25.515689500000008,
+  "training_states_per_second": 17585.885735127787,
+  "peak_cuda_memory_mib": 21.740234375
+}

@@ -1,0 +1,333 @@
+{
+  "config": {
+    "data": {
+      "dataset": "data/processed/shallow-depth5.npz"
+    },
+    "training": {
+      "init_checkpoint": "runs/large-supervised/best.pt",
+      "seed": 42,
+      "device": "auto",
+      "cpu_threads": 4,
+      "steps": 12000,
+      "batch_size": 256,
+      "learning_rate": 0.0001,
+      "anchor_fraction": 0.25,
+      "target_batch_size": 1024,
+      "target_update_interval": 100,
+      "eval_interval": 500,
+      "gradient_clip": 1.0,
+      "output": "runs/large-value"
+    },
+    "sampling": {
+      "initial_max_depth": 6,
+      "max_depth": 16,
+      "increment_every": 500,
+      "max_rounds": 128
+    },
+    "search_validation": {
+      "seed": 4206,
+      "depths": [
+        8,
+        10,
+        12,
+        14
+      ],
+      "samples_per_depth": 2,
+      "interval": 1000,
+      "max_seconds": 3.0,
+      "max_expansions": 20000,
+      "heuristic_weight": 5.0,
+      "expansion_batch_size": 32
+    }
+  },
+  "protocol": {
+    "algorithm": "anchored fitted value iteration v1",
+    "metric": "face-turn",
+    "dataset_sha256": "8842abac1b8b004eaa15898b15bbaa4eb46de3d6b4b61ef879d0d413403580d0",
+    "dataset_split_sha256": "828af2ab2627d9cf47cbd23d161877ee7c603f149bc1268f856f38295d9e9695",
+    "init_checkpoint_sha256": "32a1edc2f626741ae581242171eecb91d4aa264174fac2cb5b8b5981b924022a",
+    "training": {
+      "seed": 42,
+      "batch_size": 256,
+      "learning_rate": 0.0001,
+      "anchor_fraction": 0.25,
+      "target_batch_size": 1024,
+      "target_update_interval": 100,
+      "eval_interval": 500,
+      "gradient_clip": 1.0
+    },
+    "sampling": {
+      "initial_max_depth": 6,
+      "max_depth": 16,
+      "increment_every": 500,
+      "max_rounds": 128
+    },
+    "held_out_policy": "exclude Bellman parents and all 18 successors",
+    "search_validation": {
+      "settings": {
+        "seed": 4206,
+        "depths": [
+          8,
+          10,
+          12,
+          14
+        ],
+        "samples_per_depth": 2,
+        "interval": 1000,
+        "max_seconds": 3.0,
+        "max_expansions": 20000,
+        "heuristic_weight": 5.0,
+        "expansion_batch_size": 32
+      },
+      "suite_sha256": "77a297931999d1d791353229315d122a471846c4e0cd48006d80497b893ef186",
+      "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE"
+    }
+  },
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "dataset": {
+    "format_version": 1,
+    "metric": "face-turn",
+    "labels": "exact BFS distance",
+    "max_exact_depth": 5,
+    "seed": 42,
+    "states": 621649,
+    "depth_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 243,
+      "3": 3240,
+      "4": 43239,
+      "5": 574908
+    },
+    "splits": {
+      "train": 497319,
+      "val": 62165,
+      "test": 62165
+    },
+    "sha256": "8842abac1b8b004eaa15898b15bbaa4eb46de3d6b4b61ef879d0d413403580d0",
+    "split_sha256": "828af2ab2627d9cf47cbd23d161877ee7c603f149bc1268f856f38295d9e9695"
+  },
+  "graph": {
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "source_page": "https://male-cns.janelia.org/download/",
+    "license": "CC-BY-4.0",
+    "superclass": "cb_intrinsic",
+    "selection": "lowest sorted eligible IDs; isolated nodes removed",
+    "max_nodes": 2048,
+    "min_synapses": 1,
+    "rows_scanned": 151856684,
+    "eligible_with_supported_nt": 30923,
+    "unknown_and_neuromodulatory_nt": "excluded",
+    "sign_convention": "ACh +; GABA/Glu/His -; simplified, receptor-independent",
+    "files": [
+      "D:\\MaleCNS\\data\\raw\\body-annotations-male-cns-v1.0-minconf-0.5.feather",
+      "D:\\MaleCNS\\data\\raw\\body-neurotransmitters-male-cns-v1.0.feather",
+      "D:\\MaleCNS\\data\\raw\\connectome-weights-male-cns-v1.0-minconf-0.5.feather"
+    ],
+    "file_fingerprints": [
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\body-annotations-male-cns-v1.0-minconf-0.5.feather",
+        "bytes": 14483314,
+        "sha256": "2177e246113e4cfbf1e7772ec37c6da1955ff22e8063d0b1f833101f99a9a3b2"
+      },
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\body-neurotransmitters-male-cns-v1.0.feather",
+        "bytes": 43282834,
+        "sha256": "95c9289220663abeb3409f3ad9e5a7f8a53f8093f5139d15502cd08da8879621"
+      },
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\connectome-weights-male-cns-v1.0-minconf-0.5.feather",
+        "bytes": 1051241946,
+        "sha256": "e35da783d1c686b2b58b3b87cd6a403ae43bfcfba8bff28e08ef752c1a56afc1"
+      }
+    ]
+  },
+  "trainable_parameters": 444570,
+  "batch_composition": {
+    "bellman": 192,
+    "exact_anchor": 64
+  },
+  "checkpoint_selection": "minimum exact held-out validation MAE, including warm start step 0",
+  "learning": "anchored fitted value iteration v1",
+  "resumptions": [],
+  "search_validation": {
+    "format_version": 1,
+    "settings": {
+      "seed": 4206,
+      "depths": [
+        8,
+        10,
+        12,
+        14
+      ],
+      "samples_per_depth": 2,
+      "interval": 1000,
+      "max_seconds": 3.0,
+      "max_expansions": 20000,
+      "heuristic_weight": 5.0,
+      "expansion_batch_size": 32
+    },
+    "samples": [
+      {
+        "generating_depth": 8,
+        "sample": 0,
+        "scramble": [
+          "F'",
+          "D'",
+          "F2",
+          "R",
+          "D",
+          "U2",
+          "L2",
+          "D2"
+        ],
+        "state_hex": "040303030000050000040405050101020000010505050203050104040503010302010402000400030404020203010102000502010203",
+        "state_sha256": "fb3c0af99e1f2fa73a5c1a9475e81fa3f7ad482ab7a626a6cff9ce3e6ae44098"
+      },
+      {
+        "generating_depth": 8,
+        "sample": 1,
+        "scramble": [
+          "F'",
+          "L2",
+          "F'",
+          "U2",
+          "F2",
+          "L2",
+          "U",
+          "B2"
+        ],
+        "state_hex": "030304040003040303020200010104010102030401020202020505030000000303040001010505010400020104050505020505000400",
+        "state_sha256": "7c01045ba4d1f3cec814e60d0a7200a6120afbb911923a0e1924e5771bfd83d9"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 0,
+        "scramble": [
+          "R",
+          "B",
+          "R'",
+          "U2",
+          "B2",
+          "F",
+          "L2",
+          "R'",
+          "B",
+          "D2"
+        ],
+        "state_hex": "050101030005000405000000040100010301020204050200020202030303000305040103010404040401050104020300020505050203",
+        "state_sha256": "880a8ad9b59d4f41b1be6fd1d738f8eedfafbdb7ee5bf2fed804c59533a89f6d"
+      },
+      {
+        "generating_depth": 10,
+        "sample": 1,
+        "scramble": [
+          "D2",
+          "R'",
+          "F",
+          "U2",
+          "F2",
+          "D2",
+          "F",
+          "L'",
+          "B'",
+          "U"
+        ],
+        "state_hex": "020200000001050005040504010104010101010403020200020500030302050303040403010200000401000404020303020505050305",
+        "state_sha256": "2b4026f15808f8b1bf964e92543fe8421244467fca5b0850ee34bc1954da7be7"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 0,
+        "scramble": [
+          "L'",
+          "U",
+          "F2",
+          "R2",
+          "D",
+          "L2",
+          "R'",
+          "U'",
+          "L'",
+          "B2",
+          "D",
+          "L"
+        ],
+        "state_hex": "040004000003000305040202010104030403050503000203040101020202000305000505050101040404020203000500020503010101",
+        "state_sha256": "0b276e8a1a21732af509b9c93e11749836f3b1ed2835987f3b6d8ba791363d3a"
+      },
+      {
+        "generating_depth": 12,
+        "sample": 1,
+        "scramble": [
+          "L2",
+          "R'",
+          "F2",
+          "B2",
+          "L'",
+          "B'",
+          "F2",
+          "R",
+          "B'",
+          "D2",
+          "B'",
+          "R"
+        ],
+        "state_hex": "000400000002030001020101010104030003050200050203030501010102050305040402020104030404000305050204000502040305",
+        "state_sha256": "f1a905a6cf2aaa2b17c172fa672cdfabd68b1959ca6294dda4b61d6c7746da94"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 0,
+        "scramble": [
+          "L",
+          "U2",
+          "L",
+          "R",
+          "L",
+          "D'",
+          "B",
+          "L2",
+          "D",
+          "L2",
+          "D'",
+          "U",
+          "F'",
+          "R"
+        ],
+        "state_hex": "020404000001010105040500050105000004000303010203010304030402020301050303000505000402010402050001040502020203",
+        "state_sha256": "abf76b5c445585c4945f2f4652622501093b6e77583867a77eca5f831ff2f0f8"
+      },
+      {
+        "generating_depth": 14,
+        "sample": 1,
+        "scramble": [
+          "D'",
+          "U'",
+          "R",
+          "D2",
+          "L",
+          "D",
+          "U'",
+          "L",
+          "R2",
+          "U'",
+          "D'",
+          "F",
+          "R'",
+          "U"
+        ],
+        "state_hex": "050204010003040301020400040102020502020500040205000003050201020301050000030003010400030401050101030503040504",
+        "state_sha256": "e580d799ca05eebdb293bc81fe925156bed7cd991cbf2ac4297e7ec2a9821589"
+      }
+    ],
+    "sha256": "77a297931999d1d791353229315d122a471846c4e0cd48006d80497b893ef186",
+    "labels": "none; generating_depth is a scramble-length upper bound",
+    "isolation": "parents and all 18 successors excluded from anchors and Bellman inputs",
+    "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE"
+  },
+  "search_checkpoint_selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE",
+  "requested_steps": 12000
+}

@@ -1,0 +1,13 @@
+{
+  "learning": "anchored fitted value iteration v1",
+  "steps": 2000,
+  "best_step": 100,
+  "best_val_mae": 0.3099936544895172,
+  "last_val_mae": 0.5656859278678894,
+  "checkpoint": "D:\\MaleCNS\\runs\\course-value-pilot\\best.pt",
+  "last_checkpoint": "D:\\MaleCNS\\runs\\course-value-pilot\\last.pt",
+  "seconds": 135.00157620000027,
+  "training_states_per_second": 3792.5482787729175,
+  "peak_cuda_memory_mib": 25.29638671875,
+  "graph_source": "MaleCNS v1.0"
+}

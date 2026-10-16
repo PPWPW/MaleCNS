@@ -1,0 +1,462 @@
+{
+  "format_version": 1,
+  "completed_at_utc": "2026-10-12T16:02:29.3841049Z",
+  "status": "completed",
+  "graph": {
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "nodes": 2048,
+    "edges": 141849,
+    "sha256": "8d4346bb07f10b4bff581e5939979ced84985e043acce2915d8ffc957fa8b6fd",
+    "topology": "trainable original MaleCNS edges only; dense matrix storage does not add edges"
+  },
+  "model": {
+    "parameters": 444570,
+    "old_parameters": 9969,
+    "parameter_scale": 44.59524526030695,
+    "args": {
+      "internal_steps": 12,
+      "ports": 128,
+      "encoder_hidden": 512,
+      "readout_hidden": 512,
+      "propagation": "dense",
+      "freeze_recurrent": false
+    },
+    "file": "models/malecns-cube-large.pt",
+    "bytes": 7483731,
+    "sha256": "f162698c28be9e5e6bdafd76036f4cbd6334bef32f5e620cfe3e90827dcc5202",
+    "selected_source_sha256": "a9672a66604300a40b29344f3316ec3fc3172450b2e2150e0df814881552621c",
+    "selected_step": 10000,
+    "selected_val_mae": 0.44193512201309204
+  },
+  "original_model": {
+    "file": "models/malecns-cube.pt",
+    "preserved": true,
+    "sha256": "a5d412e52009d88fe0a5bdbd491498024a1363cb4de7053ac7fd3c6568cc6076"
+  },
+  "supervised": {
+    "best_val_mae": 0.07324311137199402,
+    "epochs": 30,
+    "checkpoint": "D:\\MaleCNS\\runs\\large-supervised\\best.pt",
+    "graph_source": "MaleCNS v1.0",
+    "seconds": 904.0351338,
+    "training_states_per_second": 16503.307716910767,
+    "peak_cuda_memory_mib": 215.56005859375
+  },
+  "value_training": {
+    "steps": 12000,
+    "seconds": 1312.3649325000006,
+    "peak_cuda_memory_mib": 148.8857421875,
+    "sampling_max_depth": 16,
+    "best_shallow_step": 0,
+    "best_shallow_val_mae": 0.07324311137199402,
+    "best_search_step": 10000,
+    "best_search_validation": {
+      "suite_sha256": "77a297931999d1d791353229315d122a471846c4e0cd48006d80497b893ef186",
+      "samples": 8,
+      "solved": 5,
+      "weighted_solved": 48,
+      "successful_path_length": 53,
+      "successful_expansions": 1695,
+      "seconds": 9.792668999998568,
+      "val_mae": 0.44193512201309204,
+      "per_generating_depth": {
+        "8": {
+          "samples": 2,
+          "solved": 2
+        },
+        "10": {
+          "samples": 2,
+          "solved": 2
+        },
+        "12": {
+          "samples": 2,
+          "solved": 1
+        },
+        "14": {
+          "samples": 2,
+          "solved": 0
+        }
+      },
+      "has_success_evidence": true,
+      "selection": "maximum solved count, then sum of solved generating depths, then minimum successful path length and expansions, then minimum exact validation MAE",
+      "results": [
+        {
+          "generating_depth": 8,
+          "sample": 0,
+          "state_sha256": "fb3c0af99e1f2fa73a5c1a9475e81fa3f7ad482ab7a626a6cff9ce3e6ae44098",
+          "solved": true,
+          "moves": [
+            "D2",
+            "L2",
+            "U2",
+            "D'",
+            "R'",
+            "F2",
+            "D",
+            "F"
+          ],
+          "expanded": 211,
+          "generated": 2963,
+          "seconds": 0.10015399999974761,
+          "reason": "goal reached",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 8,
+          "sample": 1,
+          "state_sha256": "7c01045ba4d1f3cec814e60d0a7200a6120afbb911923a0e1924e5771bfd83d9",
+          "solved": true,
+          "moves": [
+            "B2",
+            "U'",
+            "L2",
+            "F2",
+            "U2",
+            "F",
+            "L2",
+            "F"
+          ],
+          "expanded": 211,
+          "generated": 2966,
+          "seconds": 0.09155330000066897,
+          "reason": "goal reached",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 10,
+          "sample": 0,
+          "state_sha256": "880a8ad9b59d4f41b1be6fd1d738f8eedfafbdb7ee5bf2fed804c59533a89f6d",
+          "solved": true,
+          "moves": [
+            "D2",
+            "B'",
+            "R",
+            "L2",
+            "B2",
+            "F'",
+            "U2",
+            "R",
+            "B'",
+            "R'"
+          ],
+          "expanded": 275,
+          "generated": 3896,
+          "seconds": 0.12166309999884106,
+          "reason": "goal reached",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 10,
+          "sample": 1,
+          "state_sha256": "2b4026f15808f8b1bf964e92543fe8421244467fca5b0850ee34bc1954da7be7",
+          "solved": true,
+          "moves": [
+            "U'",
+            "B",
+            "L",
+            "F'",
+            "D2",
+            "F2",
+            "U2",
+            "F'",
+            "R",
+            "D2"
+          ],
+          "expanded": 275,
+          "generated": 3861,
+          "seconds": 0.1190299000008963,
+          "reason": "goal reached",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 12,
+          "sample": 0,
+          "state_sha256": "0b276e8a1a21732af509b9c93e11749836f3b1ed2835987f3b6d8ba791363d3a",
+          "solved": false,
+          "moves": [],
+          "expanded": 6739,
+          "generated": 96527,
+          "seconds": 3.0103131999967445,
+          "reason": "time budget exhausted",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 12,
+          "sample": 1,
+          "state_sha256": "f1a905a6cf2aaa2b17c172fa672cdfabd68b1959ca6294dda4b61d6c7746da94",
+          "solved": true,
+          "moves": [
+            "R'",
+            "F",
+            "L2",
+            "F",
+            "L'",
+            "F",
+            "B2",
+            "U2",
+            "D2",
+            "L2",
+            "F'",
+            "B",
+            "L",
+            "B2",
+            "F2",
+            "R'",
+            "U2"
+          ],
+          "expanded": 723,
+          "generated": 10207,
+          "seconds": 0.32561139999961597,
+          "reason": "goal reached",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 14,
+          "sample": 0,
+          "state_sha256": "abf76b5c445585c4945f2f4652622501093b6e77583867a77eca5f831ff2f0f8",
+          "solved": false,
+          "moves": [],
+          "expanded": 6867,
+          "generated": 96624,
+          "seconds": 3.00939279999875,
+          "reason": "time budget exhausted",
+          "heuristic": "fixed held-out search validation"
+        },
+        {
+          "generating_depth": 14,
+          "sample": 1,
+          "state_sha256": "e580d799ca05eebdb293bc81fe925156bed7cd991cbf2ac4297e7ec2a9821589",
+          "solved": false,
+          "moves": [],
+          "expanded": 6355,
+          "generated": 91221,
+          "seconds": 3.014951300003304,
+          "reason": "time budget exhausted",
+          "heuristic": "fixed held-out search validation"
+        }
+      ]
+    }
+  },
+  "total_training_seconds": 2216.4000663000006,
+  "selected_model_exact_test": {
+    "split": "test",
+    "states": 62165,
+    "mae": 0.4417415261268616,
+    "rmse": 0.5859805345535278,
+    "per_depth_mae": {
+      "1": 0.1531461924314499,
+      "2": 0.0309835746884346,
+      "3": 0.05084238946437836,
+      "4": 0.23994863033294678,
+      "5": 0.4595106840133667
+    },
+    "per_depth_states": {
+      "1": 3,
+      "2": 30,
+      "3": 344,
+      "4": 4328,
+      "5": 57460
+    },
+    "per_depth_rmse": {
+      "1": 0.22868132591247559,
+      "2": 0.08141615241765976,
+      "3": 0.13133637607097626,
+      "4": 0.3828948438167572,
+      "5": 0.6002810597419739
+    },
+    "graph_source": "MaleCNS v1.0"
+  },
+  "independent_search_acceptance": {
+    "report": "runs/large-search-acceptance.json",
+    "report_sha256": "5fbba4c94f16f3362dcdb642bab6b0311a1e813c8995a3e2b10d9c9d30e58a55",
+    "suite": "runs/large-search-acceptance.suite.json",
+    "samples": 15,
+    "solved": 8,
+    "per_generating_depth": {
+      "10": {
+        "samples": 5,
+        "solved": 3
+      },
+      "12": {
+        "samples": 5,
+        "solved": 4
+      },
+      "14": {
+        "samples": 5,
+        "solved": 1
+      }
+    },
+    "budget": {
+      "max_seconds": 15.0,
+      "max_expansions": 100000,
+      "heuristic_weight": 5.0,
+      "expansion_batch_size": 32
+    },
+    "all_successes_replay_verified": true
+  },
+  "code_tests": {
+    "full_suite": 90,
+    "full_log": "runs/large-final-tests.log",
+    "subsequent_app_suite": 13,
+    "app_log": "runs/large-app-final-tests.log",
+    "passed": true
+  },
+  "browser_acceptance": {
+    "url": "http://127.0.0.1:8765/",
+    "model": {
+      "source": "MaleCNS v1.0",
+      "nodes": 2048,
+      "edges": 141849,
+      "checkpoint": "D:\\MaleCNS\\models\\malecns-cube-large.pt",
+      "device": "cuda",
+      "learning": "anchored fitted value iteration v1",
+      "validation_mae": 0.44193512201309204,
+      "parameters": 444570,
+      "internal_steps": 12,
+      "ports": 128,
+      "search_batch_size": 32
+    },
+    "default_budget": {
+      "max_seconds": 15.0,
+      "max_expansions": 100000,
+      "heuristic_weight": 5.0
+    },
+    "generating_scramble_length": 14,
+    "scramble": [
+      "L",
+      "B",
+      "F'",
+      "R2",
+      "D'",
+      "F2",
+      "U",
+      "F'",
+      "U",
+      "B'",
+      "L",
+      "U",
+      "L'",
+      "U"
+    ],
+    "result": {
+      "solved": true,
+      "moves": [
+        "D2",
+        "L'",
+        "U",
+        "D",
+        "B'",
+        "R2",
+        "F'",
+        "D'",
+        "R2",
+        "D'",
+        "F'",
+        "L",
+        "F'",
+        "D",
+        "F'",
+        "R'",
+        "D",
+        "B",
+        "D'",
+        "R",
+        "F'"
+      ],
+      "expanded": 30899,
+      "generated": 442289,
+      "seconds": 13.55280270000003,
+      "reason": "goal reached",
+      "heuristic": "MaleCNS v1.0",
+      "episode": {
+        "scramble": [
+          "L",
+          "B",
+          "F'",
+          "R2",
+          "D'",
+          "F2",
+          "U",
+          "F'",
+          "U",
+          "B'",
+          "L",
+          "U",
+          "L'",
+          "U"
+        ],
+        "moves": [
+          "D2",
+          "L'",
+          "U",
+          "D",
+          "B'",
+          "R2",
+          "F'",
+          "D'",
+          "R2",
+          "D'",
+          "F'",
+          "L",
+          "F'",
+          "D",
+          "F'",
+          "R'",
+          "D",
+          "B",
+          "D'",
+          "R",
+          "F'"
+        ],
+        "metadata": {
+          "source": "MaleCNS v1.0",
+          "label": "模型求解",
+          "solved": true,
+          "search": {
+            "solved": true,
+            "moves": [
+              "D2",
+              "L'",
+              "U",
+              "D",
+              "B'",
+              "R2",
+              "F'",
+              "D'",
+              "R2",
+              "D'",
+              "F'",
+              "L",
+              "F'",
+              "D",
+              "F'",
+              "R'",
+              "D",
+              "B",
+              "D'",
+              "R",
+              "F'"
+            ],
+            "expanded": 30899,
+            "generated": 442289,
+            "seconds": 13.55280270000003,
+            "reason": "goal reached",
+            "heuristic": "MaleCNS v1.0"
+          }
+        }
+      }
+    },
+    "autoplay_counter": "21 / 21",
+    "visible_status": "魔方已复原",
+    "browser_errors": 0,
+    "screenshot": "runs/large-model-preview.png",
+    "screenshot_sha256": "71d9b0e76e06b8cb857453f3b737e018707d1c3a9c47a38259399c488ecd5b33"
+  },
+  "limitations": [
+    "Generating scramble length is not an exact shortest distance.",
+    "Fifteen acceptance samples cannot establish general deep-scramble success rates.",
+    "Acceptance excludes the complete exact dataset and fixed validation clusters; full online Bellman sampling history was not audited.",
+    "Learned batched weighted search does not guarantee shortest solutions or solving arbitrary deep states within the budget."
+  ]
+}

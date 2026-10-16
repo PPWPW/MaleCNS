@@ -1,0 +1,19 @@
+{
+  "nodes": 2048,
+  "edges": 141849,
+  "parameters": 444570,
+  "train_batch_size": 256,
+  "target_batch_size": 1024,
+  "seconds_per_value_update": [
+    0.08037130000229809,
+    0.07637869999962277,
+    0.08278710000013234,
+    0.08469210000112071,
+    0.08072840000022552
+  ],
+  "mean_seconds_per_value_update": 0.08099152000067988,
+  "peak_allocated_cuda_mib": 148.8837890625,
+  "peak_reserved_cuda_mib": 178.0,
+  "finite_loss": true,
+  "note": "Hardware calibration only; random initialization not exported or evaluated as a trained model."
+}

@@ -1,0 +1,56 @@
+{
+  "tests": {
+    "command": "scripts/run.ps1 test",
+    "passed": 40
+  },
+  "training": {
+    "supervised_epochs": 40,
+    "value_steps": 2000,
+    "resumed_from_step": 200,
+    "best_value_step": 100
+  },
+  "held_out_test": {
+    "supervised": {
+      "mae": 0.3132856786251068,
+      "rmse": 0.4637611508369446,
+      "states": 4674
+    },
+    "value_best": {
+      "mae": 0.3058468997478485,
+      "rmse": 0.4336792230606079,
+      "states": 4674
+    },
+    "value_last": {
+      "mae": 0.5554090738296509,
+      "rmse": 0.6707008481025696,
+      "states": 4674
+    }
+  },
+  "topology_preserved": true,
+  "connection_signs_preserved": true,
+  "parameter_abs_changes": {
+    "edge_logscale": 87.97848510742188,
+    "bias": 5.856102466583252,
+    "alpha_logit": 6.198975563049316,
+    "encoder.weight": 90.12644958496094,
+    "encoder.bias": 0.3583034873008728,
+    "readout.weight": 0.5764803290367126,
+    "readout.bias": 0.03663128614425659
+  },
+  "solve_demo": {
+    "scramble": "R U F L",
+    "solved": true,
+    "moves": [
+      "L'",
+      "F'",
+      "U'",
+      "R'"
+    ],
+    "expanded": 4,
+    "generated": 64,
+    "seconds": 0.019422400000621565,
+    "reason": "goal reached",
+    "heuristic": "MaleCNS v1.0 value iteration"
+  },
+  "scope": "256-node real MaleCNS subgraph; shallow test distances 1-4; demonstration is not a deep held-out success-rate measurement"
+}

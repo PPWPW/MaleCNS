@@ -1,0 +1,21 @@
+[data]
+dataset = "D:\\MaleCNS\\data\\processed\\shallow-depth4.npz"
+
+[model]
+kind = "connectome"
+graph = "D:\\MaleCNS\\runs\\real-benchmark\\rewired-seed43.npz"
+internal_steps = 8
+ports = 16
+freeze_recurrent = false
+input_body_ids = [10473, 10169, 10515, 10201, 10397, 10378, 10650, 10593, 10084, 10115, 10376, 10463, 10421, 10133, 10098, 10522]
+output_body_ids = [10285, 10140, 10364, 10097, 10297, 10632, 10273, 10230, 10305, 10070, 10082, 10333, 10172, 10147, 10209, 10646]
+
+[training]
+seed = 43
+device = "auto"
+cpu_threads = 4
+epochs = 12
+batch_size = 256
+learning_rate = 0.001
+balance_depth = true
+output = "D:\\MaleCNS\\runs\\real-benchmark\\rewired-seed43"

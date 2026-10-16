@@ -1,13 +1,2 @@
-.venv/
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-data/raw/*
-data/processed/*
-data/demo/*
-runs/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-!data/demo/.gitkeep
-!runs/.gitkeep
+# Keep all project files, including datasets, training runs, and caches.
+# Large datasets and model checkpoints use Git LFS; see .gitattributes.

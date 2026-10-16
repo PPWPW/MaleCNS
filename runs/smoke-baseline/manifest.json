@@ -1,0 +1,49 @@
+{
+  "config": {
+    "data": {
+      "dataset": "data/processed/shallow-depth3.npz"
+    },
+    "model": {
+      "kind": "mlp",
+      "hidden_size": 128
+    },
+    "training": {
+      "seed": 42,
+      "device": "auto",
+      "cpu_threads": 4,
+      "epochs": 40,
+      "batch_size": 128,
+      "learning_rate": 0.001,
+      "balance_depth": true,
+      "output": "runs/baseline"
+    }
+  },
+  "seed": 42,
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "dataset": {
+    "format_version": 1,
+    "metric": "face-turn",
+    "labels": "exact BFS distance",
+    "max_exact_depth": 3,
+    "seed": 42,
+    "states": 3502,
+    "depth_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 243,
+      "3": 3240
+    },
+    "splits": {
+      "train": 2801,
+      "val": 350,
+      "test": 351
+    },
+    "sha256": "f448f6b713a9e71b9260e9b2c26b0363d3e87bdb17b3b040fd69883d4e757237"
+  },
+  "graph": null,
+  "trainable_parameters": 58241,
+  "epochs": 12,
+  "output": "D:\\MaleCNS\\runs\\smoke-baseline",
+  "learning": "supervised exact shallow distances, not reinforcement learning"
+}

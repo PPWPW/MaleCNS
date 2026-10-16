@@ -1,0 +1,126 @@
+{
+  "config": {
+    "data": {
+      "dataset": "data/processed/shallow-depth4.npz"
+    },
+    "training": {
+      "init_checkpoint": "runs/course-supervised/best.pt",
+      "seed": 42,
+      "device": "auto",
+      "cpu_threads": 4,
+      "steps": 10000,
+      "batch_size": 256,
+      "learning_rate": 0.0001,
+      "anchor_fraction": 0.25,
+      "target_batch_size": 256,
+      "target_update_interval": 100,
+      "eval_interval": 100,
+      "gradient_clip": 1.0,
+      "output": "runs/course-value"
+    },
+    "sampling": {
+      "initial_max_depth": 4,
+      "max_depth": 12,
+      "increment_every": 1000,
+      "max_rounds": 128
+    }
+  },
+  "protocol": {
+    "algorithm": "anchored fitted value iteration v1",
+    "metric": "face-turn",
+    "dataset_sha256": "c6e5101416eaabf66a75efb6cfa0b59ff678d4f80f47e0be6d32ff7e6414d756",
+    "dataset_split_sha256": "1d854ffcf8184755ecb4afb7cd1c53017b68a7a57e5022de7217cec69311cc46",
+    "init_checkpoint_sha256": "67cf472f45c16384568d0121713ca88ace15e7a6fb2abbc7f6a4bf4a1018363f",
+    "training": {
+      "seed": 42,
+      "batch_size": 256,
+      "learning_rate": 0.0001,
+      "anchor_fraction": 0.25,
+      "target_batch_size": 256,
+      "target_update_interval": 100,
+      "eval_interval": 100,
+      "gradient_clip": 1.0
+    },
+    "sampling": {
+      "initial_max_depth": 4,
+      "max_depth": 12,
+      "increment_every": 1000,
+      "max_rounds": 128
+    },
+    "held_out_policy": "exclude Bellman parents and all 18 successors"
+  },
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "dataset": {
+    "format_version": 1,
+    "metric": "face-turn",
+    "labels": "exact BFS distance",
+    "max_exact_depth": 4,
+    "seed": 42,
+    "states": 46741,
+    "depth_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 243,
+      "3": 3240,
+      "4": 43239
+    },
+    "splits": {
+      "train": 37393,
+      "val": 4674,
+      "test": 4674
+    },
+    "sha256": "c6e5101416eaabf66a75efb6cfa0b59ff678d4f80f47e0be6d32ff7e6414d756",
+    "split_sha256": "1d854ffcf8184755ecb4afb7cd1c53017b68a7a57e5022de7217cec69311cc46"
+  },
+  "graph": {
+    "source": "MaleCNS v1.0",
+    "synthetic": false,
+    "source_page": "https://male-cns.janelia.org/download/",
+    "license": "CC-BY-4.0",
+    "superclass": "cb_intrinsic",
+    "selection": "lowest sorted eligible IDs; isolated nodes removed",
+    "max_nodes": 256,
+    "min_synapses": 1,
+    "rows_scanned": 151856684,
+    "eligible_with_supported_nt": 30923,
+    "unknown_and_neuromodulatory_nt": "excluded",
+    "sign_convention": "ACh +; GABA/Glu/His -; simplified, receptor-independent",
+    "files": [
+      "D:\\MaleCNS\\data\\raw\\body-annotations-male-cns-v1.0-minconf-0.5.feather",
+      "D:\\MaleCNS\\data\\raw\\body-neurotransmitters-male-cns-v1.0.feather",
+      "D:\\MaleCNS\\data\\raw\\connectome-weights-male-cns-v1.0-minconf-0.5.feather"
+    ],
+    "file_fingerprints": [
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\body-annotations-male-cns-v1.0-minconf-0.5.feather",
+        "bytes": 14483314,
+        "sha256": "2177e246113e4cfbf1e7772ec37c6da1955ff22e8063d0b1f833101f99a9a3b2"
+      },
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\body-neurotransmitters-male-cns-v1.0.feather",
+        "bytes": 43282834,
+        "sha256": "95c9289220663abeb3409f3ad9e5a7f8a53f8093f5139d15502cd08da8879621"
+      },
+      {
+        "path": "D:\\MaleCNS\\data\\raw\\connectome-weights-male-cns-v1.0-minconf-0.5.feather",
+        "bytes": 1051241946,
+        "sha256": "e35da783d1c686b2b58b3b87cd6a403ae43bfcfba8bff28e08ef752c1a56afc1"
+      }
+    ]
+  },
+  "trainable_parameters": 9969,
+  "batch_composition": {
+    "bellman": 192,
+    "exact_anchor": 64
+  },
+  "checkpoint_selection": "minimum exact held-out validation MAE, including warm start step 0",
+  "learning": "anchored fitted value iteration v1",
+  "resumptions": [
+    {
+      "from_step": 200,
+      "device": "cuda"
+    }
+  ],
+  "requested_steps": 2000
+}
