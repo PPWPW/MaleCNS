@@ -25,25 +25,23 @@
 
 > 仓库 `models/` 目录已内置训练并验收好的便携推理权重（含默认 4,096 节点模型 `models/malecns-cube-xl.pt`，约 `28.6 MB`），**克隆仓库后无需下载约 1.1 GB 的原始连接组文件即可直接启动演示**。
 
-### 2. 安装方式一：使用 Conda（推荐）
+### 2. 安装方式一：使用 Conda 创建项目内独立虚拟环境（推荐）
 
-直接使用仓库提供的 `environment.yml` 一键创建环境（默认拉取 CUDA 12.8 版 PyTorch）：
+可在项目目录内创建独立的 `.venv` Conda 环境（已被 `.gitignore` 忽略，完全隔离外部环境）：
+
+```powershell
+conda create -p .\.venv python=3.12 -y
+conda activate .\.venv
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+pip install -e .
+```
+
+或使用仓库提供的 `environment.yml` 创建全局命名环境：
 
 ```powershell
 conda env create -f environment.yml
 conda activate malecns-cube
-```
-
-或手动创建并在已有 Conda 环境中安装：
-
-```powershell
-conda create -n malecns-cube python=3.12 -y
-conda activate malecns-cube
-
-# 安装 GPU 版 PyTorch（若本机无 NVIDIA 独显，去掉 --index-url 参数即可安装 CPU 版）
-pip install torch --index-url https://download.pytorch.org/whl/cu128
-pip install -r requirements.txt
-pip install -e .
 ```
 
 ### 3. 安装方式二：使用 Python `venv` 虚拟环境
@@ -61,7 +59,7 @@ python -m venv .venv
 
 `scripts\run.ps1` 与 `scripts\start.ps1` 会按以下顺序自动查找 Python 解释器：
 1. 环境变量 `$env:MALECNS_PYTHON`（如需强制指定其它虚拟环境，可执行 `$env:MALECNS_PYTHON = "你的路径\python.exe"`）；
-2. 项目根目录下的 `.venv\Scripts\python.exe`；
+2. 项目根目录下的独立虚拟环境（Conda `.venv\python.exe` 或标准 `.venv\Scripts\python.exe`）；
 3. 当前终端已激活环境（`PATH` 中的 `python`）。
 
 安装完成后运行自检，确认依赖与 GPU 识别正常：

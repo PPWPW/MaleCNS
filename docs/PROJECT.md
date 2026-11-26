@@ -78,7 +78,7 @@ python -m venv .venv
 .\scripts\start.ps1
 ```
 
-启动脚本依次查找环境变量 `MALECNS_PYTHON`、项目 `.venv`、本地已知 Conda 环境以及系统 `PATH` 中的 `python`，不会修改任何共享环境。
+启动脚本依次查找环境变量 `MALECNS_PYTHON`、项目内独立虚拟环境 `.venv`（支持 Conda `-p .\.venv` 与标准 `venv`）以及系统 `PATH` 中的 `python`，不会依赖或修改任何外部其他项目的环境。
 
 ---
 

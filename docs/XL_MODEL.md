@@ -104,6 +104,6 @@
 ```powershell
 Set-Location D:\MaleCNS
 .\scripts\run.ps1 doctor
-D:\Lerobot\.conda\lerobot\python.exe -X utf8 scripts\analyze_xl_training.py
+.\.venv\python.exe -X utf8 scripts\analyze_xl_training.py
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\render_xl_curves.ps1
 ```
