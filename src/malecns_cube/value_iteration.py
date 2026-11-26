@@ -24,6 +24,25 @@ from .search_validation import (
 from .train import distance_metrics, load_checkpoint, seed_everything
 
 
+_HASH_WEIGHTS = np.fromiter(
+    ((0x9E3779B97F4A7C15 * (index + 1) + 0xBF58476D1CE4E5B9) & ((1 << 64) - 1)
+     for index in range(54)),
+    dtype=np.uint64, count=54,
+)
+_FORBIDDEN_HASH_CACHE: tuple[int, np.ndarray] | None = None
+
+
+def _forbidden_hashes(forbidden_keys: frozenset[bytes]) -> np.ndarray:
+    global _FORBIDDEN_HASH_CACHE
+    ident = id(forbidden_keys)
+    if _FORBIDDEN_HASH_CACHE is not None and _FORBIDDEN_HASH_CACHE[0] == ident:
+        return _FORBIDDEN_HASH_CACHE[1]
+    raw = np.frombuffer(b"".join(forbidden_keys), dtype=np.uint8).reshape(len(forbidden_keys), 54)
+    hashes = np.unique(raw.astype(np.uint64) @ _HASH_WEIGHTS)
+    _FORBIDDEN_HASH_CACHE = (ident, hashes)
+    return hashes
+
+
 def sample_scrambled_states(rng, count: int, max_depth: int,
                             forbidden_keys=frozenset(), max_rounds: int = 128):
     """Reject held-out parents AND successors before any network sees them.
@@ -35,6 +54,8 @@ def sample_scrambled_states(rng, count: int, max_depth: int,
     if count < 1 or max_depth < 1 or max_rounds < 1:
         raise ValueError("count, max_depth and max_rounds must be positive")
     accepted, lengths, rejected = [], [], 0
+    use_hash_filter = isinstance(forbidden_keys, frozenset) and len(forbidden_keys) >= 256
+    hash_table = _forbidden_hashes(forbidden_keys) if use_hash_filter else None
     for _ in range(max_rounds):
         pool_size = max(32, 2 * (count - len(accepted)))
         bounds = rng.integers(1, max_depth + 1, size=pool_size)
@@ -50,7 +71,18 @@ def sample_scrambled_states(rng, count: int, max_depth: int,
             actions = 3 * faces + rng.integers(0, 3, size=len(active))
             pool[active] = np.take_along_axis(pool[active], PERMUTATIONS[actions], axis=1)
             previous_face[active] = faces
-        for state, bound in zip(pool, bounds):
+        suspect = None
+        if hash_table is not None:
+            family = np.concatenate((pool[:, None, :], pool[:, PERMUTATIONS]), axis=1)
+            hashes = family.reshape(-1, 54).astype(np.uint64) @ _HASH_WEIGHTS
+            suspect = np.isin(hashes, hash_table).reshape(pool_size, 19).any(axis=1)
+        for idx, (state, bound) in enumerate(zip(pool, bounds)):
+            if suspect is not None and not suspect[idx]:
+                accepted.append(state.copy())
+                lengths.append(int(bound))
+                if len(accepted) == count:
+                    return np.stack(accepted), np.asarray(lengths, dtype=np.int64), rejected
+                continue
             if (state.tobytes() in forbidden_keys
                     or (forbidden_keys and any(child.tobytes() in forbidden_keys
                                               for child in state[PERMUTATIONS]))):
@@ -74,17 +106,23 @@ def bellman_targets(target_model, states: np.ndarray, device, batch_size: int = 
         return torch.empty(0, dtype=torch.float32, device=device)
     children = states[:, PERMUTATIONS].reshape(-1, 54)
     target_model.eval()
+    target_device = torch.device(device)
+    use_fp16 = (target_device.type == "cuda"
+                and hasattr(target_model, "forward_fp16")
+                and getattr(target_model, "propagation", None) == "dense")
+    infer = target_model.forward_fp16 if use_fp16 else target_model
+    solved_gpu = torch.as_tensor(SOLVED, device=target_device)
     values = []
     for start in range(0, len(children), batch_size):
-        batch = torch.tensor(children[start:start + batch_size], dtype=torch.uint8, device=device)
-        prediction = target_model(batch)
-        goal = (batch == torch.as_tensor(SOLVED, device=device)).all(dim=1)
+        batch = torch.as_tensor(children[start:start + batch_size], dtype=torch.uint8, device=target_device)
+        prediction = infer(batch)
+        goal = (batch == solved_gpu).all(dim=1)
         values.append(torch.where(goal, torch.zeros_like(prediction), prediction))
     child_values = torch.cat(values).reshape(len(states), len(MOVES))
     if not torch.isfinite(child_values).all():
         raise RuntimeError("Non-finite target predictions; no invalid update was saved")
     targets = 1.0 + child_values.min(dim=1).values
-    goal = torch.tensor((states == SOLVED).all(axis=1), device=device)
+    goal = torch.tensor((states == SOLVED).all(axis=1), device=target_device)
     return torch.where(goal, torch.zeros_like(targets), targets)
 
 
@@ -137,6 +175,12 @@ def _settings(config, steps_override):
     for name in ("learning_rate", "gradient_clip"):
         if not np.isfinite(settings[name]) or settings[name] <= 0:
             raise ValueError(f"{name} must be finite and positive")
+    if "amp" in settings and type(settings["amp"]) is not bool:
+        raise ValueError("training.amp must be a boolean")
+    if "min_learning_rate" in settings:
+        min_lr = settings["min_learning_rate"]
+        if isinstance(min_lr, bool) or not np.isfinite(min_lr) or not 0 < min_lr <= settings["learning_rate"]:
+            raise ValueError("min_learning_rate must be in (0, learning_rate]")
     if (type(settings["seed"]) is not int or not 0 <= settings["seed"] < 2**32
             or sampling["initial_max_depth"] > sampling["max_depth"]):
         raise ValueError("Invalid seed or initial_max_depth > max_depth")
@@ -196,6 +240,11 @@ def train_value(config_path: str | Path, device_override: str | None = None,
     rng = np.random.default_rng(settings["seed"])
     optimizer = torch.optim.Adam((p for p in model.parameters() if p.requires_grad),
                                  lr=settings["learning_rate"])
+    use_amp = bool(settings.get("amp") and device.type == "cuda")
+    scaler = torch.amp.GradScaler("cuda") if use_amp else None
+    scheduler = (torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=settings["steps"], eta_min=settings["min_learning_rate"])
+        if "min_learning_rate" in settings else None)
     target = deepcopy(model).eval().requires_grad_(False)
     step, best_step, previous_seconds, previous_peak = 0, 0, 0.0, 0.0
     best_checkpoint = None
@@ -340,8 +389,11 @@ def train_value(config_path: str | Path, device_override: str | None = None,
         nonlocal current_search_result, current_search_step
         current_search_result = evaluate_search_validation(model, device, search_suite, current_val_mae)
         current_search_step = step
-        selected = (best_search_result is None or search_validation_rank(current_search_result)
-                    > search_validation_rank(best_search_result))
+        selected = (
+            best_search_result is None
+            or (step > 0 and best_search_step == 0 and bool(initial.get("expansion_untrained")))
+            or search_validation_rank(current_search_result) > search_validation_rank(best_search_result)
+        )
         if selected:
             best_search_result, best_search_step = current_search_result, step
             best_search_checkpoint = checkpoint()
@@ -373,15 +425,31 @@ def train_value(config_path: str | Path, device_override: str | None = None,
         anchor_truth = torch.tensor(truth, dtype=torch.float32, device=device)
         model.train()
         optimizer.zero_grad(set_to_none=True)
-        prediction = model(batch)
-        bellman_loss = F.mse_loss(prediction[:bellman_count], backup)
-        anchor_loss = F.mse_loss(prediction[bellman_count:], anchor_truth)
-        loss = (bellman_count * bellman_loss + anchor_count * anchor_loss) / len(batch)
-        if not torch.isfinite(loss):
-            raise RuntimeError("Non-finite training loss; resume from the last completed checkpoint")
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), settings["gradient_clip"], error_if_nonfinite=True)
-        optimizer.step()
+        if use_amp:
+            with torch.amp.autocast("cuda", dtype=torch.float16):
+                prediction = model(batch)
+                bellman_loss = F.mse_loss(prediction[:bellman_count], backup)
+                anchor_loss = F.mse_loss(prediction[bellman_count:], anchor_truth)
+                loss = (bellman_count * bellman_loss + anchor_count * anchor_loss) / len(batch)
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite training loss; resume from the last completed checkpoint")
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), settings["gradient_clip"], error_if_nonfinite=False)
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            prediction = model(batch)
+            bellman_loss = F.mse_loss(prediction[:bellman_count], backup)
+            anchor_loss = F.mse_loss(prediction[bellman_count:], anchor_truth)
+            loss = (bellman_count * bellman_loss + anchor_count * anchor_loss) / len(batch)
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite training loss; resume from the last completed checkpoint")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), settings["gradient_clip"], error_if_nonfinite=True)
+            optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
         step += 1
         if step % settings["target_update_interval"] == 0:
             target.load_state_dict(model.state_dict())

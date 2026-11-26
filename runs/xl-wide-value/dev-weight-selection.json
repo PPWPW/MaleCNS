@@ -1,0 +1,67 @@
+{
+  "purpose": "Select wide-port 4096-node checkpoint and default heuristic_weight on 48 isolated development states (seed=4212, samples 0..7 across depths 10, 14, 20, 30, 100, 1000)",
+  "manifest": "runs/xl-development/manifest.json",
+  "overlap_with_xl_wide_value_search_validation": 0,
+  "budget": {
+    "search_strategy": "bidirectional",
+    "max_seconds": 60.0,
+    "max_expansions": 200000,
+    "expansion_batch_size": 128
+  },
+  "candidates_full_48_state_screen": [
+    {
+      "checkpoint": "runs/xl-wide-value/best.pt",
+      "step": 9000,
+      "val_mae": 0.2605782747268677,
+      "heuristic_weight": 15.0,
+      "solved": 48,
+      "samples": 48,
+      "solve_rate": 1.0,
+      "deep_100_1000_solved": 16,
+      "per_depth_out_of_8": {"10": 8, "14": 8, "20": 8, "30": 8, "100": 8, "1000": 8},
+      "mean_moves": 29.71,
+      "median_moves": 33.0,
+      "mean_expansions": 16416,
+      "mean_seconds": 7.01,
+      "max_seconds": 31.25
+    },
+    {
+      "checkpoint": "runs/xl-wide-value/last.pt",
+      "step": 12000,
+      "val_mae": 0.28648898005485535,
+      "heuristic_weight": 15.0,
+      "solved": 48,
+      "samples": 48,
+      "solve_rate": 1.0,
+      "deep_100_1000_solved": 16,
+      "per_depth_out_of_8": {"10": 8, "14": 8, "20": 8, "30": 8, "100": 8, "1000": 8},
+      "mean_moves": 29.65,
+      "median_moves": 34.0,
+      "mean_expansions": 17064,
+      "mean_seconds": 7.35,
+      "max_seconds": 38.93
+    },
+    {
+      "checkpoint": "runs/xl-wide-value/best.pt",
+      "step": 9000,
+      "val_mae": 0.2605782747268677,
+      "heuristic_weight": 18.0,
+      "solved": 48,
+      "samples": 48,
+      "solve_rate": 1.0,
+      "deep_100_1000_solved": 16,
+      "per_depth_out_of_8": {"10": 8, "14": 8, "20": 8, "30": 8, "100": 8, "1000": 8},
+      "mean_moves": 31.17,
+      "median_moves": 34.5,
+      "mean_expansions": 17684,
+      "mean_seconds": 7.61,
+      "max_seconds": 44.69
+    }
+  ],
+  "selected": {
+    "checkpoint": "runs/xl-wide-value/best.pt",
+    "step": 9000,
+    "heuristic_weight": 15.0,
+    "reason": "100% (48/48) solve rate across all depths including 100 and 1000 moves, lowest exact shallow val_mae (0.2606), lowest mean expansions (16,416), fastest mean/max solve time (7.01s / 31.25s), and shortest median solution length (33.0 moves)."
+  }
+}

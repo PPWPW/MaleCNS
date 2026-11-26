@@ -1,143 +1,196 @@
 # MaleCNS Cube
 
-《机器学习实践》课程项目：使用真实 MaleCNS 连接组约束网络学习三阶魔方的距离估值，再通过有预算限制的搜索生成复原动作。正式入口是本地交互页面，可以手动转动、随机打乱、提交当前状态、查看求解进度并回放复原过程。
+《机器学习实践》课程项目：基于果蝇真实连接组（MaleCNS v1.0）构建拓扑与递质符号约束的循环神经网络，学习三阶魔方到复原态的面转动距离（HTM）估值，再结合标准批量双向加权 A* 搜索自动生成复原动作序列，并通过本地三维交互网页实时演示任意步数打乱、在线求解、进度监控与动画回放。
 
-当前部署采用 **MaleCNS v1.0 的 2,048 节点、141,849 条连接真实子图，444,570 个可训练参数**，不是完整连接组。网络固定内部拓扑与连接符号，训练连接强度、节点参数及输入/输出映射。30 轮深度 5 监督预训练与 12,000 次价值迭代已完成，最终求解验收成功 **8/15**；原 256 节点部署权重保留回退。模型提供搜索启发式，不保证估值是距离下界、解一定最短或任意打乱都能在预算内复原。
+当前默认部署模型为 **`models/malecns-cube-xl.pt`**：采用 MaleCNS v1.0 的 **4,096 节点、396,317 条真实有向连接子图**，配备 **512 个输入端口、512 个输出端口与 2,048 维适配隐藏层，共 3,171,870 个可训练参数**（内部连接拓扑与递质符号严格固定，仅训练真实边幅值缩放、节点偏置、时间更新系数及输入/输出适配层）。该模型完全使用**浅层精确 BFS 监督 + 标准单步 Bellman 拟合价值迭代（FP16 混合精度 + 余弦退火学习率）+ 批量双向加权 A* 搜索**，无任何繁琐的自定义复杂算法；在涵盖 **10、14、20、25、30、100、1,000、5,000 步共 80 个独立任意打乱状态** 的正式验收中取得 **80/80（100.0%）** 全复原（中位耗时 **5.60 秒**、平均耗时 **7.70 秒**、平均解长 **30.45 步**，全部通过逐动作回放校验），同时精确浅层测试集 MAE 降至 **0.2603**。原有 2,048 节点模型 `models/malecns-cube-large.pt` 与 256 节点模型 `models/malecns-cube.pt` 完整保留作为轻量回退。
 
-后续 **4,096 节点、396,317 条真实连接、1,001,630 参数**的 60,000 次价值迭代也已完成，耗时约 4 小时 50 分钟。固定单向搜索验证最高 **8/24**，最佳权重来自第 5,000 步；尚未完成 XL 独立验收或导出部署，因此默认可加载的权重仍是 2048 模型。结果与下一轮方案见 [4096 训练分析](docs/XL_RESULTS_AND_PLAN.md)，复现协议见 [XL 训练说明](docs/XL_TRAINING.md)。
+> 模型只提供学习的启发式距离估值，搜索全程不调用传统魔方求解器（如 Kociemba）或模式数据库（PDB）；加权启发式搜索旨在规定预算内快速找到合法复原路径，不保证路径最短。
 
-## 启动正式项目
+---
 
-大型模型已导出。在 PowerShell 中执行以下命令即可启动本地服务并默认加载；用户不需要重新进行算法对照：
+## 环境要求与安装配置
+
+### 1. 软硬件环境要求
+
+本项目仅依赖 Python 标准库、`NumPy` 与 `PyTorch`（本地三维交互网页基于原生 HTML5 Canvas 与 Python 标准库 `http.server`，无需 Node.js、无需额外 Web 框架或外部 CDN）：
+
+| 组件 | 最低版本要求 | 本项目实测环境参考 | 说明 |
+|---|---|---|---|
+| **操作系统** | Windows 10/11、Linux、macOS | Windows 11 (x64) | 提供 PowerShell 启动脚本，跨平台支持 CLI |
+| **Python** | `>= 3.11` | `3.12.15` | 推荐使用 3.11 或 3.12 |
+| **PyTorch** | `>= 2.3` | `2.11.0+cu128` | 推荐安装 CUDA 版本加速双向搜索；支持 CPU 回退 |
+| **CUDA / 显卡** | 可选（推荐 `>= 4 GB` 显存） | RTX 4060 Laptop (8 GiB, CUDA 12.8) | 在线求解峰值显存 `< 300 MiB`，训练峰值约 `1.07 GiB` |
+| **NumPy** | `>= 1.26` | `2.2.6` | 魔方置换群运算与状态编码 |
+| **PyArrow** | `>= 15`（可选） | `26.0.0` | **仅**在重新从原始 `.feather` 构建连接组子图时需要；直接运行网页与推理无需安装 |
+
+> 仓库 `models/` 目录已内置训练并验收好的便携推理权重（含默认 4,096 节点模型 `models/malecns-cube-xl.pt`，约 `28.6 MB`），**克隆仓库后无需下载约 1.1 GB 的原始连接组文件即可直接启动演示**。
+
+### 2. 安装方式一：使用 Conda（推荐）
+
+直接使用仓库提供的 `environment.yml` 一键创建环境（默认拉取 CUDA 12.8 版 PyTorch）：
 
 ```powershell
-Set-Location D:\MaleCNS
+conda env create -f environment.yml
+conda activate malecns-cube
+```
+
+或手动创建并在已有 Conda 环境中安装：
+
+```powershell
+conda create -n malecns-cube python=3.12 -y
+conda activate malecns-cube
+
+# 安装 GPU 版 PyTorch（若本机无 NVIDIA 独显，去掉 --index-url 参数即可安装 CPU 版）
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+pip install -e .
+```
+
+### 3. 安装方式二：使用 Python `venv` 虚拟环境
+
+```powershell
+cd MaleCNS
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+### 4. 解释器自动识别与验证
+
+`scripts\run.ps1` 与 `scripts\start.ps1` 会按以下顺序自动查找 Python 解释器：
+1. 环境变量 `$env:MALECNS_PYTHON`（如需强制指定其它虚拟环境，可执行 `$env:MALECNS_PYTHON = "你的路径\python.exe"`）；
+2. 项目根目录下的 `.venv\Scripts\python.exe`；
+3. 当前终端已激活环境（`PATH` 中的 `python`）。
+
+安装完成后运行自检，确认依赖与 GPU 识别正常：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 doctor
+```
+
+---
+
+## 快速启动
+
+独立推理模型已随仓库导出，在 PowerShell 中执行以下命令即可默认加载 4,096 节点宽端口 XL 模型并打开本地交互页面：
+
+```powershell
+# 若系统未开启 PowerShell 脚本权限，推荐使用此命令直接启动：
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1
+
+# 或为当前用户一次性开启本地脚本权限（无需管理员）后直接运行：
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
 .\scripts\start.ps1
 ```
 
-浏览器打开 <http://127.0.0.1:8765>。保持终端运行，按 `Ctrl+C` 停止服务。服务器只监听本机，复用 Python 标准库、NumPy 和 PyTorch，不需要额外 Web 框架或 CDN。
+浏览器自动打开 <http://127.0.0.1:8765>，按 `Ctrl+C` 停止服务。本地服务仅绑定 `127.0.0.1`，仅依赖 Python 标准库、NumPy 与 PyTorch，无需额外 Web 框架或外部 CDN。
 
-页面支持三维转动与视角控制、随机打乱、当前状态在线求解、异步进度与取消、成功解动画回放，以及 JSON 导入/导出。默认随机打乱 4 步；大型模型默认搜索预算为 15 秒、100,000 次状态扩展、启发式权重 5.0、批量扩展 32；原小模型保留 15 秒、20,000 次扩展和权重 1.5。页面可在允许范围内调整预算，并显示实际加载模型的参数量。
+页面支持：
+- **三维交互与任意步数打乱**：鼠标拖拽旋转视角、滚轮缩放、六面顺/逆/半转按钮与键盘快捷键（`U/R/F/D/L/B`，按住 `Shift` 逆转）、1～5,000 步一键随机打乱（超过 30 步长打乱瞬时完成状态演化，最高支持导入 10,000 步序列）及六面实时展开图。
+- **MaleCNS 在线求解**：从当前魔方状态重建输入并异步求解，支持实时查看扩展/生成状态数与耗时、中途取消任务，以及在允许范围内调节搜索时间（0.1～60 秒）、最大扩展数（1～300,000）与启发式权重（0～25）。
+- **回放与导入/导出**：找到解后自动校验并播放三维复原动画，支持单步前进/后退、时间线点击跳转及 JSON 回放文件导入/导出。
 
-页面发送从复原态到当前状态的合法动作记录，服务据此重建魔方状态，再用网络估值与搜索生成解。动作记录只用于重建输入；在线模型求解不采用逆序记录。JSON 保存 `scramble`、`moves` 和 `metadata`，通过合法动作恢复打乱与回放，不支持任意涂色输入。
+启动时的默认真实图模型查找优先级（自动拒绝合成图、重连对照图与普通 MLP）：
+1. `models/malecns-cube-xl.pt`：**4,096 节点 / 512 端口默认部署模型**（默认预设：双向搜索、60 秒、200,000 次扩展、启发式权重 15.0、批量扩展 128）。
+2. `models/malecns-cube-large.pt`：2,048 节点回退模型（默认预设：单向搜索、15 秒、100,000 次扩展、权重 5.0、批量 32）。
+3. `models/malecns-cube.pt`：256 节点轻量回退模型（默认预设：单向搜索、15 秒、20,000 次扩展、权重 1.5、批量 1）。
+4. `runs/` 下保留的历史真实图检查点。
 
-启动时默认按以下顺序查找真实图检查点：
-
-1. `models/malecns-cube-xl.pt`：4096 节点候选交付路径，尚未导出。
-2. `models/malecns-cube-large.pt`：已导出的 2048 节点推理模型，当前默认可加载权重。
-3. `models/malecns-cube.pt`：保留的 256 节点推理模型。
-4. `runs/course-value/best.pt`：原小模型正式价值迭代结果。
-5. `runs/course-value-pilot/best.pt`：原小模型价值迭代最佳模型。
-6. `runs/course-supervised/best.pt`：原小模型监督结果。
-7. `runs/real-benchmark/real-seed42/best.pt`：历史真实图模型。
-
-正式页面拒绝合成图和 MLP 模型。原 256 节点 pilot 最佳权重来自第 100 步价值迭代，浅层测试 MAE 为 0.3058469；这是保留的历史结果，不代表新大型模型或深层求解能力。
-
-可明确指定模型、设备或端口：
+如需显式指定模型、推理设备或端口：
 
 ```powershell
-.\scripts\run.ps1 app --checkpoint models/malecns-cube-large.pt --device auto --port 8765
-.\scripts\run.ps1 app --device cpu --port 8766 --no-open
+.\scripts\run.ps1 app --checkpoint models/malecns-cube-xl.pt --device auto --port 8765
+.\scripts\run.ps1 app --checkpoint models/malecns-cube-large.pt --device cpu --port 8766 --no-open
 ```
 
-完整操作、交付方法和故障处理见 [正式项目说明](docs/PROJECT.md)。
+---
 
-## 导出模型并交付
+## 核心实验与模型演进摘要
 
-```powershell
-.\scripts\run.ps1 export-model --checkpoint runs/large-value/best-search.pt --output models/malecns-cube-large.pt --force
-.\scripts\start.ps1
-```
+| 模型阶段 | 真实子图规模 | 端口 / 参数量 | 训练方法 | 搜索协议与默认预算 | 独立求解验收结果 |
+|---|---:|---:|---|---|---|
+| **Small（保留）** | 256 节点 / 4,240 边 | 16 / 9,969 | Depth-4 监督 + 2,000 步价值迭代 | 单向 A*，15s / 20k / batch 1 / w=1.5 | 浅层测试 MAE 0.3058；四步实测复原 |
+| **Large（保留）** | 2,048 节点 / 141,849 边 | 128 / 444,570 | Depth-5 监督 30 轮 + 12,000 步价值迭代 | 单向 A*，15s / 100k / batch 32 / w=5.0 | Seed 4210（10/12/14 步）：**8/15（53.3%）** |
+| **XL（当前默认）** | **4,096 节点 / 396,317 边** | **512 / 3,171,870** | **无损扩容迁移 + 标准单步 Bellman 价值迭代（AMP + 余弦退火）** | **双向加权 A*，60s / 200k / batch 128 / w=15.0** | **Seed 4215（10～5,000 步）：80/80（100.0%）** |
 
-上述命令重新导出本次已训练与验收的模型。导出文件包含推理所需的真实子图、模型配置和权重，旁边的 `models/malecns-cube-large.json` 是模型卡，记录模型来源、原始数据指纹、拓扑与参数规模、训练方式和可用的验证指标。推理交付不需要附带约 1.1 GB 的原始连接组或训练恢复状态。
+关键设计与工程要点（算法简洁直观，便于课程展示与答辩）：
+- **宽端口连接组扩容（`ports: 128 → 512`）**：4,096 节点图的 FP16 连接矩阵（`32 MiB`）恰好常驻 RTX 4060 Laptop 的 L2 缓存；将输入/输出端口扩充至 512 个并配 2,048 维适配层，消除了深层状态在神经元上限截断处的饱和瓶颈，使浅层测试 MAE 降至 `0.2603`。
+- **标准单步 Bellman 价值迭代**：沿用教科书式的目标网络单步自举 $y(s)=1+\min_a V_{\text{target}}(T(s,a))$（混入 25% 精确浅层锚点），配合 PyTorch 原生 `autocast` 混合精度与余弦学习率衰减稳步收敛。
+- **批量双向加权 A* 与同面剪枝**：利用魔方置换群左平移不变性，前向与反向搜索共用同一个连接组网络批量估值，结合避免连续转动同一面的基础剪枝（18 减至 15 动作）与适配深层估值斜率的启发式权重（`w=15.0`），实现百步至五千步任意打乱的快速复原。
 
-已导出大型权重 **7,483,731 字节**，保留原小模型 `models/malecns-cube.pt` **219,619 字节**，旧权重指纹未变。本工作区重复导出需要 `--force`；首次导出到不存在的目标可以省略，不传时已有文件会被拒绝覆盖。
+---
 
-同学运行时需要项目源码、启动脚本、推理模型与模型卡，以及 Python 3.11 或更新版本、NumPy、PyTorch。已验证开发环境为 Python 3.12.14、PyTorch 2.11.0+cu128、RTX 4060 Laptop / 8 GiB。启动脚本不会安装或修改共享 conda 环境；解释器选择及独立环境安装见 [正式项目说明](docs/PROJECT.md)。
+## 常用命令
 
-## 训练与更新模型
-
-训练流程是浅层精确距离监督预训练，加带目标网络和精确锚点的 Bellman 价值迭代：
-
-```powershell
-.\scripts\run.ps1 train --config configs/connectome-large-supervised.toml
-.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml
-.\scripts\run.ps1 export-model --checkpoint runs/large-value/best-search.pt --output models/malecns-cube-large.pt --force
-```
-
-已存在检查点的训练目录不会直接覆盖；重复训练请使用新的 `--output`，或按指南恢复价值迭代。更新交付文件后重新启动页面，服务才会加载新模型。训练协议、恢复命令、资源预算与实际结果见 [训练指南](docs/TRAINING.md)。本次 2,048 节点模型、深度 5 数据与深层价值训练见 [扩容训练说明](docs/LARGE_MODEL.md)。
-
-本次数据由 BFS 从复原态枚举至深度 5，共 621,649 个不重复状态，训练 497,319、验证 62,165、测试 62,165；复原态只在训练集。采用 18 动作面转动距离（HTM）：六面的顺转、逆转、半转均记一步。随机打乱长度只控制 Bellman 样本的生成难度，不作为精确距离标签。生成器超出状态数上限时拒绝写入不完整的“精确”数据。
-
-检查点记录图来源和数据划分指纹；在不同划分上评估会被拒绝。两阶段训练合计约 36.94 分钟。大型 `best.pt` 按浅层验证 MAE 选取，本次仍是第 0 步监督初始化，MAE 0.0732431；实际部署的 `best-search.pt` 是第 10,000 步，浅层验证 MAE 0.4419351、测试 MAE 0.4417415，固定深层验证 5/8。实际训练完成 12,000 次更新。最终 seed 4210 求解验收成功 8/15：生成 10、12、14 步各为 3/5、4/5、1/5，成功路径全部通过复原校验，7 次失败均超时。每组仅 5 例，不能据此推断更深更容易或任意打乱成功率；验收排除精确数据与固定验证状态群，但无法保证与全部在线 Bellman 样本不重叠。详见 [扩容结果](docs/LARGE_MODEL.md)。旧训练记录保留在 `runs/course-training-checks.json`。
-
-原 256 节点正式应用集成后，57 项自动测试通过。真实 CUDA 页面已验证 `L' D R2 B2` 的求解，返回 `B2 R2 D' L`，扩展 4 个状态、生成 64 个状态、耗时约 0.26 秒，并自动回放至复原态。这是历史单例验收，记录详见 [正式项目说明](docs/PROJECT.md)。
-
-## 命令行与离线回放
-
-保留的原小模型可用下面命令复现四步求解与离线导出。大型模型的固定批量求解验收使用 `evaluate-search`，命令见 [扩容训练说明](docs/LARGE_MODEL.md)：
-
-```powershell
-.\scripts\run.ps1 solve --scramble "R U F L" --checkpoint models/malecns-cube.pt --max-expansions 20000 --max-seconds 15 --heuristic-weight 1.5
-.\scripts\run.ps1 visualize --scramble "R U F L" --checkpoint models/malecns-cube.pt --output runs/cube-replay.html --max-expansions 20000 --max-seconds 15
-```
-
-`visualize` 导出独立离线 HTML，支持动作播放、暂停、单步、重播、时间线、撤销、重置和六面展开图。暂停会完成当前面转动后停下。按 U/R/F/D/L/B 转动对应面，按住 Shift 逆转；手动回退依据已知动作历史。此离线文件不连接在线模型，在线求解请使用 `app`。
-
-```powershell
-.\scripts\run.ps1 visualize
-.\scripts\run.ps1 visualize --scramble "R U F" --moves "F' U' R'" --no-open
-```
-
-页面状态顺序与训练环境一致：U/R/F/D/L/B，每面按行排列，共 54 个色号；转动规则来自 `cube.py` 的 `BASIS` 和 `PERMUTATIONS`。离线页面保留 `cubeDemo.loadEpisode()`、`cubeDemo.play()`、`cubeDemo.getState()` 接口与 `cube:move` 事件，便于后续接入。合成图回放显示 `SYNTHETIC DEMO - NOT MaleCNS`；`--moves` 与 `--checkpoint` 不能同时使用。搜索失败或解不能复原时不会导出模型回放。不传 checkpoint 的 `solve` 使用零启发式搜索。
-
-## 真实连接组与建模范围
-
-工作区已下载官方公开数据，无需 neuPrint API token。下载清单位于 `data/raw/download-manifest.json`，保留 URL、大小与 SHA-256；重复下载复用已有文件，未完成文件重新下载，不支持断点续传。
-
-```powershell
-.\scripts\run.ps1 download-data
-.\scripts\run.ps1 import-graph --max-nodes 2048 --min-synapses 1 --output data/processed/malecns-2048.npz
-```
-
-仅下载标注与递质预测可加 `--metadata-only`。原始文件字段为标注 `bodyId/status/superclass`、递质 `body/consensus_nt`、连接 `body_pre/body_post/weight`；支持官方 Feather v2 和同字段 CSV。读取 Feather 需要可选 `pyarrow` 依赖。
-
-导入器按 Arrow 批次扫描，筛选 `status=Traced`、`superclass=cb_intrinsic`，排除无法赋予当前简化符号的递质；按 body ID 排序选取指定数量的节点，提取诱导子图并移除孤立节点。上面命令显式使用最多 2,048 个节点，不改动保留的 256 图。这是确定性选择，不代表适合魔方的生物功能回路。导入器检查字段与规则，不独立认证文件来源。
-
-大型导入扫描 151,856,684 行，得到 2,048 节点、141,849 条连接、1,922,464 个突触接触和 911 个按模型约定取负号的节点。全部节点构成一个强连通分量；128 个输入端口与 128 个输出端口的全部 16,384 个组合，在 12 次内部更新内结构可达。这些诊断只说明可达性。
-
-大型模型输入为 54×6=324 维独热编码，经 512 单元映射至 128 个输入端口，内部迭代 12 次，从 128 个输出端口经 512 单元映射读出非负距离估值。循环矩阵使用稠密存储加速 GPU 运算，但无连接位置固定为零且不训练，真实稀疏拓扑保持不变。连接方向为 `W[post, pre]`，初始幅值按突触数量与目标节点总输入归一化。已有连接的正幅值、节点偏置、时间更新系数及输入/输出映射可训练，不增加内部连接；每个状态的内部活动从零开始。输入端口按出联系总量选取，输出端口按入联系总量选取且与输入端口分离，不声称对应真实视觉或运动输入。
-
-递质符号是受体无关的建模约定：乙酰胆碱为正，GABA/谷氨酸/组胺为负；未知递质与多巴胺等调制递质排除。这不等于每条真实突触的实测作用。模型未模拟脉冲、受体动力学、电突触、复杂神经调制或生物局部学习规则，训练的是模拟网络参数。
-
-数据来自 [MaleCNS 官方下载页](https://male-cns.janelia.org/download/)，采用 CC-BY；发布项目时保留原数据引用和署名。
-
-## 历史研究材料与可选工具
-
-这些材料保留已有工作，不是正式应用启动的前置任务，本阶段不新增对照实验。
-
-- [魔方机器学习调研](docs/RUBIK_ML_RESEARCH.md)与 [BibTeX 文献](docs/rubik_ml_references.bib)。
-- [初始验证](docs/INITIAL_CHECKS.md)、[真实图实验说明](docs/REAL_EXPERIMENTS.md)、[历史实验设计](docs/EXPERIMENTS.md)。
-- [已完成的多种子报告](runs/real-benchmark/REPORT.md)：深度 4、三个种子，共 12 次训练；逐组结果在同目录 `comparison.json`。
-
-历史 `benchmark` 比较真实图、冻结图、保持入出度的重连图和参数量近似匹配的 MLP，共享数据划分、端口、批次、更新次数及搜索预算。搜索状态按精确距离从测试集抽取，重复使用不增加独立样本数；结果包含逐层误差、时间、显存、延迟和失败记录。冻结配置只训练输入/输出映射。重连保留节点、符号、入出度、边数与源节点接触总量，不保留目标节点加权输入总量。原有演示配置的 MLP 参数量不同，不能据此宣称真实拓扑优势。工具命令仍保留，详见历史文档。
-
-## 目录
-
-- `src/malecns_cube`：魔方规则、图导入、模型、训练、搜索、在线服务、界面与 CLI。
-- `scripts/start.ps1`：正式应用入口；`scripts/run.ps1`：所有项目命令。
-- `models`：独立推理模型与模型卡。
-- `configs`：监督与价值迭代配置，及保留的历史研究配置。
-- `data/raw`：原始连接组；`data/processed`：精确训练数据与真实子图；`data/demo`：历史合成图。
-- `runs`：训练权重、恢复状态、日志、评估与验证记录。
-- `tests`：规则、精确距离、图约束、梯度、状态隔离、检查点与集成验证。
-- `docs/PROJECT.md`：正式项目使用与交付；`docs/TRAINING.md`：训练指南。
-
-环境检查和自动验证：
+环境检查与全套单元测试（123 项测试）：
 
 ```powershell
 .\scripts\run.ps1 doctor
 .\scripts\run.ps1 test
 ```
 
-PowerShell 限制脚本运行时，可以在单次子进程使用 `powershell -NoProfile -ExecutionPolicy Bypass -File D:\MaleCNS\scripts\start.ps1`，不会修改持久执行策略。
+命令行直接求解与导出独立离线三维回放 HTML（`--search-strategy auto` 会按模型节点数自动选用双向搜索及默认参数）：
+
+```powershell
+.\scripts\run.ps1 solve --scramble "R U F' L2 D B2 R' U2 F D'" --checkpoint models/malecns-cube-xl.pt
+.\scripts\run.ps1 visualize --scramble "R U F' L2 D B2" --checkpoint models/malecns-cube-xl.pt --output runs/xl-replay.html --no-open
+```
+
+模型训练、扩容、评估与导出：
+
+```powershell
+# 1. 2048 节点监督预训练与价值迭代
+.\scripts\run.ps1 train --config configs/connectome-large-supervised.toml --device cuda
+.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml --device cuda
+
+# 2. 扩容至 4096 节点，再拓宽至 512 端口 / 2048 隐藏层并运行标准价值迭代
+.\scripts\run.ps1 expand-model --checkpoint models/malecns-cube-large.pt --graph data/processed/malecns-4096.npz --encoder-hidden 1024 --readout-hidden 1024 --new-edge-logscale -2 --output runs/xl-initialization/model.pt
+.\scripts\run.ps1 train-value --config configs/connectome-xl-value.toml --device cuda
+.\scripts\run.ps1 expand-model --checkpoint runs/xl-value/last.pt --graph data/processed/malecns-4096.npz --ports 512 --encoder-hidden 2048 --readout-hidden 2048 --output runs/xl-wide-initialization/model.pt
+.\scripts\run.ps1 train-value --config configs/connectome-xl-wide-value.toml --device cuda
+
+# 3. 10～5000 步独立搜索验收与默认推理模型导出
+.\scripts\run.ps1 evaluate-search --checkpoint models/malecns-cube-xl.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/xl-wide-value/manifest.json --search-strategy bidirectional --depths 10 14 20 25 30 100 1000 5000 --samples-per-depth 10 --seed 4215 --max-seconds 60 --max-expansions 200000 --heuristic-weight 15.0 --expansion-batch-size 128 --device cuda --output runs/xl-wide-value/arbitrary-scramble-acceptance.json
+.\scripts\run.ps1 export-model --checkpoint runs/xl-wide-value/best.pt --output models/malecns-cube-xl.pt --force
+```
+
+---
+
+## 真实连接组与建模边界
+
+- **数据来源**：官方公开 [MaleCNS v1.0 下载页](https://male-cns.janelia.org/download/)（CC-BY-4.0），原始 Feather 文件与 SHA-256 清单保存在 `data/raw/download-manifest.json`，无需 API Token。导出后的 `models/*.pt` 已内嵌真实子图结构，推理交付无需附带约 1.1 GB 原始文件。
+- **子图构建**：筛选 `status=Traced`、`superclass=cb_intrinsic` 且递质满足简化符号约定的神经元，按确定性 body ID 排序提取诱导子图并移除孤立点；不代表生物视觉或运动功能回路。
+- **动力学与符号约定**：乙酰胆碱（ACh）取正号，GABA/谷氨酸/组胺取负号，多巴胺等调制递质与未知递质排除。循环传播在稠密矩阵上仅对真实边赋可学习正缩放，无边位置恒为零且无参数。模型训练的是模拟网络参数，不模拟脉冲、受体动力学或生物局部可塑性。
+
+---
+
+## 项目目录结构
+
+```text
+MaleCNS/
+├── configs/                # 256 / 2048 / 4096 各阶段监督与标准价值迭代配置（TOML）
+├── data/
+│   ├── raw/                # 官方 MaleCNS v1.0 原始 Feather 数据与 SHA-256 清单
+│   └── processed/          # 真实连接组子图（256/2048/4096）与精确 BFS 数据集（depth 4/5）
+├── docs/                   # 项目架构、训练指南、实验记录与文献调研
+│   ├── PROJECT.md          # 正式项目使用、接口、跨机部署与故障排查
+│   ├── TRAINING.md         # 数据生成、监督预训练、无损扩容与标准价值迭代指南
+│   ├── XL_MODEL.md         # 4096 节点宽端口扩容、训练分析与 10～5000 步验收报告
+│   ├── LARGE_MODEL.md      # 2048 节点扩容训练与验收记录
+│   ├── REAL_EXPERIMENTS.md # 256 节点真实图 / 冻结图 / 重连图 / MLP 多种子对照实验
+│   ├── RUBIK_ML_RESEARCH.md# 魔方机器学习文献调研与策略对比
+│   └── assets/             # 训练分析曲线图资源
+├── models/                 # 可独立分发的真实图推理权重（.pt）与模型卡（.json）
+├── runs/                   # 按阶段归档的训练检查点、指标日志与独立验收报告
+├── scripts/                # 启动入口（start.ps1）、CLI 包装器（run.ps1）及分析校验脚本
+├── src/malecns_cube/       # 核心包：魔方群、连接组导入、估值网络、价值迭代、双向搜索与 Web 界面
+├── tests/                  # 123 项自动化单元测试（规则、拓扑约束、数据隔离、搜索与服务）
+├── environment.yml         # Conda 一键环境配置文件
+├── requirements.txt        # pip 依赖列表
+└── pyproject.toml          # 包构建与依赖声明
+```
+
+若系统限制 PowerShell 脚本执行策略，可使用单次子进程启动（不修改系统策略）：
+`powershell -NoProfile -ExecutionPolicy Bypass -File D:\MaleCNS\scripts\start.ps1`

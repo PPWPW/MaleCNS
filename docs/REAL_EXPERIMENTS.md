@@ -1,6 +1,6 @@
 # 真实 MaleCNS 实验记录
 
-日期：2026-10-12（Asia/Shanghai）。完整运行结果见 [自动报告](../runs/real-benchmark/REPORT.md)；观看 [真实模型回放](../runs/cube-real-replay.html)。
+日期：2026-10-12（Asia/Shanghai）。完整运行结果见 [自动报告](../runs/real-benchmark/REPORT.md)。
 
 ## 已完成
 
@@ -72,8 +72,8 @@
 
 ~~~powershell
 .\scripts\run.ps1 benchmark --graph data/processed/malecns-256.npz --dataset data/processed/shallow-depth4.npz --output runs/real-benchmark --seeds 42 43 44 --epochs 12 --batch-size 256 --solver-samples 12 --max-expansions 5000 --max-seconds 3
-& 'D:/conda/envs/lerobot/python.exe' -X utf8 scripts/verify_benchmark.py --benchmark runs/real-benchmark
-.\scripts\run.ps1 visualize --scramble "R U F L" --checkpoint runs/real-benchmark/real-seed42/best.pt --output runs/cube-real-replay.html
+python -X utf8 scripts/verify_benchmark.py --benchmark runs/real-benchmark
+.\scripts\run.ps1 visualize --scramble "R U F L" --checkpoint runs/real-benchmark/real-seed42/best.pt --output runs/cube-real-replay.html --no-open
 ~~~
 
 ## 尚未覆盖

@@ -80,14 +80,32 @@ class ConnectomeValue(nn.Module):
         return self.base_weights * scale
 
     def connection_matrix(self) -> torch.Tensor:
+        if not torch.is_grad_enabled():
+            cache_key = (
+                self.propagation,
+                self.edge_logscale.device,
+                self.edge_logscale.data_ptr(),
+                self.edge_logscale._version,
+                self.base_weights.data_ptr(),
+                self.base_weights._version,
+                self.indices.data_ptr(),
+                self.indices._version,
+            )
+            cached = self.__dict__.get("_eval_matrix_cache")
+            if cached is not None and cached[0] == cache_key:
+                return cached[1]
         weights = self.connection_weights()
         if self.propagation == "dense":
             # Only the original edges have parameters. Absent edges stay zero;
             # dense storage enables GPU matrix multiplication without rewiring.
-            return weights.new_zeros((self.nodes, self.nodes)).index_put(
+            matrix = weights.new_zeros((self.nodes, self.nodes)).index_put(
                 (self.indices[0], self.indices[1]), weights)
-        return torch.sparse_coo_tensor(
-            self.indices, weights, (self.nodes, self.nodes), check_invariants=True).coalesce()
+        else:
+            matrix = torch.sparse_coo_tensor(
+                self.indices, weights, (self.nodes, self.nodes), check_invariants=True).coalesce()
+        if not torch.is_grad_enabled():
+            self.__dict__["_eval_matrix_cache"] = (cache_key, matrix)
+        return matrix
 
     def forward(self, states: torch.Tensor) -> torch.Tensor:
         encoded = F.softplus(self.encoder(encode_states(states)))
@@ -101,6 +119,46 @@ class ConnectomeValue(nn.Module):
             updated = F.relu(recurrent + drive + self.bias).clamp(max=5.0)
             activity = (1 - alpha) * activity + alpha * updated
         return F.softplus(self.readout(activity[:, self.output_nodes])).squeeze(-1)
+
+    @torch.no_grad()
+    def forward_fp16(self, states: torch.Tensor) -> torch.Tensor:
+        """Standard FP16 TensorCore inference for dense CUDA evaluation."""
+        if self.propagation != "dense" or not states.is_cuda:
+            return self.forward(states)
+        cache_key = (
+            self.edge_logscale.device,
+            self.edge_logscale.data_ptr(),
+            self.edge_logscale._version,
+            self.base_weights.data_ptr(),
+            self.base_weights._version,
+            self.indices.data_ptr(),
+            self.indices._version,
+            self.alpha_logit.data_ptr(),
+            self.alpha_logit._version,
+            self.bias.data_ptr(),
+            self.bias._version,
+        )
+        cached = self.__dict__.get("_fp16_eval_cache")
+        if cached is None or cached[0] != cache_key:
+            matrix_t16 = self.connection_matrix().T.half().contiguous()
+            alpha32 = torch.sigmoid(self.alpha_logit)
+            alpha16 = alpha32.half()
+            one_minus_alpha16 = (1.0 - alpha32).half()
+            bias16 = self.bias.half()
+            eye16 = torch.eye(6, dtype=torch.float16, device=states.device)
+            cached = (cache_key, matrix_t16, alpha16, one_minus_alpha16, bias16, eye16)
+            self.__dict__["_fp16_eval_cache"] = cached
+        _, matrix_t16, alpha16, one_minus_alpha16, bias16, eye16 = cached
+        with torch.amp.autocast("cuda", dtype=torch.float16):
+            encoded = F.softplus(self.encoder(eye16[states.long()].flatten(1))).half()
+        drive = encoded.new_zeros((len(states), self.nodes))
+        drive[:, self.input_nodes] = encoded
+        drive_bias = drive + bias16
+        activity = torch.zeros_like(drive)
+        for _ in range(self.internal_steps):
+            updated = F.relu(torch.addmm(drive_bias, activity, matrix_t16)).clamp_(max=5.0)
+            activity.mul_(one_minus_alpha16).addcmul_(alpha16, updated)
+        return F.softplus(self.readout(activity[:, self.output_nodes].float())).squeeze(-1)
 
 
 def make_model(kind: str, args: dict, graph: ConnectomeGraph | None = None) -> nn.Module:

@@ -61,36 +61,98 @@ def _requested_hidden(adapter: nn.Module, requested: int | None, label: str) -> 
 
 
 @torch.no_grad()
-def _copy_adapter(old: nn.Module, new: nn.Module) -> None:
+def _copy_adapter(old: nn.Module, new: nn.Module, *, role: str = "encoder") -> None:
     if isinstance(old, nn.Linear) and isinstance(new, nn.Linear):
-        new.load_state_dict(old.state_dict())
+        if old.in_features == new.in_features and old.out_features == new.out_features:
+            new.load_state_dict(old.state_dict())
+            return
+        if role == "encoder":
+            new.weight[:old.out_features].copy_(old.weight)
+            new.bias[:old.out_features].copy_(old.bias)
+            new.weight[old.out_features:].mul_(0.05)
+            new.bias[old.out_features:].fill_(-8.0)
+        else:
+            new.weight.zero_()
+            new.weight[:, :old.in_features].copy_(old.weight)
+            new.bias.copy_(old.bias)
     elif isinstance(old, nn.Sequential) and isinstance(new, nn.Sequential):
         width = old[0].out_features
-        new[0].weight[:width].copy_(old[0].weight)
-        new[0].bias[:width].copy_(old[0].bias)
-        new[2].weight.zero_()
-        new[2].weight[:, :width].copy_(old[2].weight)
-        new[2].bias.copy_(old[2].bias)
+        if role == "encoder":
+            old_ports = old[2].out_features
+            new[0].weight[:width].copy_(old[0].weight)
+            new[0].bias[:width].copy_(old[0].bias)
+            new[0].weight[width:].mul_(0.2)
+            new[2].weight[:old_ports].zero_()
+            new[2].weight[:old_ports, :width].copy_(old[2].weight)
+            new[2].bias[:old_ports].copy_(old[2].bias)
+            if new[2].out_features > old_ports:
+                new[2].weight[old_ports:].mul_(0.02)
+                new[2].bias[old_ports:].fill_(-8.0)
+        else:
+            old_ports = old[0].in_features
+            new[0].weight[:width].zero_()
+            new[0].weight[:width, :old_ports].copy_(old[0].weight)
+            new[0].bias[:width].copy_(old[0].bias)
+            new[0].weight[width:].mul_(0.2)
+            new[2].weight.zero_()
+            new[2].weight[:, :width].copy_(old[2].weight)
+            new[2].bias.copy_(old[2].bias)
     elif isinstance(old, nn.Linear) and isinstance(new, nn.Sequential):
         # ReLU(z) - ReLU(-z) == z embeds an arbitrary old linear adapter.
         width = old.out_features
-        new[0].weight[:width].copy_(old.weight)
+        new[0].weight[:width].zero_()
+        new[0].weight[:width, :old.in_features].copy_(old.weight)
         new[0].bias[:width].copy_(old.bias)
-        new[0].weight[width:2 * width].copy_(-old.weight)
+        new[0].weight[width:2 * width].zero_()
+        new[0].weight[width:2 * width, :old.in_features].copy_(-old.weight)
         new[0].bias[width:2 * width].copy_(-old.bias)
         new[2].weight.zero_()
         identity = torch.eye(width, dtype=new[2].weight.dtype)
-        new[2].weight[:, :width].copy_(identity)
-        new[2].weight[:, width:2 * width].copy_(-identity)
+        new[2].weight[:width, :width].copy_(identity)
+        new[2].weight[:width, width:2 * width].copy_(-identity)
         new[2].bias.zero_()
+        if role == "encoder" and new[2].out_features > width:
+            new[2].bias[width:].fill_(-8.0)
     else:
         raise ValueError("Adapter migration would remove a trained nonlinear layer")
+
+
+def _expand_port_ids(graph: ConnectomeGraph, old_in_ids: list[int],
+                     old_out_ids: list[int], requested_ports: int) -> tuple[list[int], list[int]]:
+    extra = requested_ports - len(old_in_ids)
+    if extra == 0:
+        return old_in_ids, old_out_ids
+    n = len(graph.node_ids)
+    if extra < 0 or 2 * requested_ports > n:
+        raise ValueError("Requested ports must be >= old ports and at most half the graph nodes")
+    reserved = set(old_in_ids) | set(old_out_ids)
+    outgoing = np.bincount(graph.sources, weights=graph.counts, minlength=n)
+    incoming = np.bincount(graph.targets, weights=graph.counts, minlength=n)
+    new_in = list(old_in_ids)
+    for idx in np.argsort(-outgoing, kind="stable"):
+        body = int(graph.node_ids[idx])
+        if body not in reserved:
+            new_in.append(body)
+            reserved.add(body)
+            if len(new_in) == requested_ports:
+                break
+    new_out = list(old_out_ids)
+    for idx in np.argsort(-incoming, kind="stable"):
+        body = int(graph.node_ids[idx])
+        if body not in reserved:
+            new_out.append(body)
+            reserved.add(body)
+            if len(new_out) == requested_ports:
+                break
+    if len(new_in) != requested_ports or len(new_out) != requested_ports:
+        raise ValueError("Target graph lacks enough disjoint nodes for requested ports")
+    return new_in, new_out
 
 
 def expand_model(checkpoint_path: str | Path, graph_path: str | Path,
                  output_path: str | Path, encoder_hidden: int | None = None,
                  readout_hidden: int | None = None, new_edge_logscale: float = -2.0,
-                 force: bool = False) -> dict:
+                 force: bool = False, ports: int | None = None) -> dict:
     """Create a trainable initialization checkpoint without evaluating/training it."""
     source = Path(checkpoint_path).expanduser().resolve()
     graph_path = Path(graph_path).expanduser().resolve()
@@ -146,15 +208,24 @@ def expand_model(checkpoint_path: str | Path, graph_path: str | Path,
         raise ValueError(f"Target graph omits old real edges: {missing_edges[:5]}")
     edge_map = np.asarray([edge_lookup[pair] for pair in old_pairs], dtype=np.int64)
     input_indices, output_indices = old.input_nodes.cpu().numpy(), old.output_nodes.cpu().numpy()
-    ports = len(input_indices)
+    old_ports = len(input_indices)
     all_ports = np.concatenate([input_indices, output_indices])
-    if (ports < 1 or len(output_indices) != ports or len(np.unique(all_ports)) != 2 * ports
+    if (old_ports < 1 or len(output_indices) != old_ports or len(np.unique(all_ports)) != 2 * old_ports
             or np.any(all_ports < 0) or np.any(all_ports >= len(old_graph.node_ids))):
         raise ValueError("Source checkpoint adapters have invalid or overlapping ports")
+    target_ports = old_ports if ports is None else ports
+    if type(target_ports) is not int or target_ports < old_ports:
+        raise ValueError("ports must be an integer >= source ports")
+    in_ids, out_ids = _expand_port_ids(
+        graph,
+        [int(body) for body in old_graph.node_ids[input_indices]],
+        [int(body) for body in old_graph.node_ids[output_indices]],
+        target_ports,
+    )
     args = {
-        "internal_steps": old.internal_steps, "ports": ports, "freeze_recurrent": False,
-        "input_body_ids": [int(body) for body in old_graph.node_ids[input_indices]],
-        "output_body_ids": [int(body) for body in old_graph.node_ids[output_indices]],
+        "internal_steps": old.internal_steps, "ports": target_ports, "freeze_recurrent": False,
+        "input_body_ids": in_ids,
+        "output_body_ids": out_ids,
         "encoder_hidden": _requested_hidden(old.encoder, encoder_hidden, "encoder"),
         "readout_hidden": _requested_hidden(old.readout, readout_hidden, "readout"),
         "propagation": old.propagation,
@@ -180,8 +251,8 @@ def expand_model(checkpoint_path: str | Path, graph_path: str | Path,
                 raise ValueError("Changed incoming normalization cannot represent an old effective edge weight")
             migrated[~unchanged] = (positive + torch.log(-torch.expm1(-positive))).float()
         model.edge_logscale[edge_map] = migrated
-        _copy_adapter(old.encoder, model.encoder)
-        _copy_adapter(old.readout, model.readout)
+        _copy_adapter(old.encoder, model.encoder, role="encoder")
+        _copy_adapter(old.readout, model.readout, role="readout")
         retained = model.connection_weights()[edge_map]
         if (not torch.isfinite(model.edge_logscale).all()
                 or not torch.allclose(retained, old_weights, rtol=2e-6, atol=1e-8)):

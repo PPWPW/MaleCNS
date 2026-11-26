@@ -59,6 +59,29 @@ class ExpandedModelTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 ConnectomeValue(self.graph, ports=4, **args)
 
+    def test_port_expansion_preserves_initial_predictions_nearly_and_widens_io(self):
+        from malecns_cube.expand_model import expand_model
+        graph = synthetic_graph(16, 4, seed=7)
+        graph.metadata.update(source='MaleCNS v1.0 fixture', synthetic=False)
+        args = dict(ports=2, internal_steps=3, encoder_hidden=8, readout_hidden=8, propagation='dense')
+        base = ConnectomeValue(graph, **args).eval()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gpath = root / 'g.npz'
+            cpath = root / 'base.pt'
+            opath = root / 'wide.pt'
+            graph.save(gpath)
+            torch.save(dict(format_version=1, kind='connectome', model_args=args,
+                            graph=graph_to_checkpoint(graph), state_dict=base.state_dict(),
+                            dataset_sha256='a' * 64, dataset_split_sha256='b' * 64, seed=7), cpath)
+            report = expand_model(cpath, gpath, opath, encoder_hidden=16, readout_hidden=16, ports=6)
+            self.assertEqual(report['model_args']['ports'], 6)
+            expanded, _, _ = load_checkpoint(opath, 'cpu')
+            self.assertEqual(len(expanded.input_nodes), 6)
+            self.assertEqual(len(expanded.output_nodes), 6)
+            with torch.no_grad():
+                torch.testing.assert_close(expanded(self.states), base(self.states), rtol=1e-3, atol=1e-3)
+
 
 if __name__ == '__main__':
     unittest.main()

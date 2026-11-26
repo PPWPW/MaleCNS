@@ -1,0 +1,38 @@
+# Scaled 4096-node real MaleCNS model (512 I/O ports, 2048 adapter hidden width, 3.17M parameters).
+# Uses standard Bellman value iteration with PyTorch FP16 AMP and cosine learning-rate annealing.
+[data]
+dataset = "data/processed/shallow-depth5.npz"
+
+[training]
+init_checkpoint = "runs/xl-wide-initialization/model.pt"
+seed = 46
+device = "auto"
+cpu_threads = 4
+steps = 12000
+batch_size = 512
+learning_rate = 0.00008
+min_learning_rate = 0.00001
+amp = true
+anchor_fraction = 0.25
+target_batch_size = 4096
+target_update_interval = 200
+eval_interval = 1000
+gradient_clip = 1.0
+output = "runs/xl-wide-value"
+
+[sampling]
+initial_max_depth = 8
+max_depth = 30
+increment_every = 200
+max_rounds = 128
+
+[search_validation]
+seed = 4209
+depths = [14, 20, 25, 30, 100, 1000]
+samples_per_depth = 4
+interval = 3000
+search_strategy = "bidirectional"
+max_seconds = 6.0
+max_expansions = 25000
+heuristic_weight = 12.0
+expansion_batch_size = 128

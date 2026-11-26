@@ -1,0 +1,8 @@
+# Core runtime & training dependencies (Python >= 3.11)
+# For NVIDIA GPU acceleration (CUDA 12.8), install PyTorch with:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+numpy>=1.26
+torch>=2.3
+
+# Optional: only required when re-importing raw MaleCNS v1.0 Feather files
+pyarrow>=15

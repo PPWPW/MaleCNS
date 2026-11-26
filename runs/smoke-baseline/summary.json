@@ -1,7 +1,0 @@
-{
-  "best_val_mae": 0.238319531083107,
-  "epochs": 12,
-  "checkpoint": "D:\\MaleCNS\\runs\\smoke-baseline\\best.pt",
-  "graph_source": "MLP baseline",
-  "seconds": 0.8392960000783205
-}

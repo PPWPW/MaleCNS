@@ -29,6 +29,10 @@ from .search import SearchResult
 
 SOLVED_LABELS = np.arange(54, dtype=np.uint8)
 _SOLVED_PERM_KEY = SOLVED_LABELS.tobytes()
+_ACTIONS_AFTER = tuple(
+    tuple(action for action in range(len(MOVES)) if prev < 0 or action // 3 != prev // 3)
+    for prev in range(-1, 6)
+)
 
 
 def _geometry():
@@ -202,7 +206,7 @@ def solve(state: np.ndarray, heuristic: Callable | None = None,
         _Frontier(_SOLVED_PERM_KEY, inverse_permutation(origin_permutation)),
     ]
     for frontier in frontiers:
-        frontier.heap.append((0.0, next(serial), 0, frontier.root))
+        frontier.heap.append((0.0, next(serial), 0, -1, frontier.root))
         frontier.best[frontier.root] = 0
     expanded, generated, next_progress = 0, 2, 0.0
 
@@ -264,7 +268,7 @@ def solve(state: np.ndarray, heuristic: Callable | None = None,
             if reason is not None:
                 return finish(None, reason)
             report()
-            _, _, cost, key = heapq.heappop(frontier.heap)
+            _, _, cost, last_face, key = heapq.heappop(frontier.heap)
             if cost != frontier.best[key]:
                 continue
             if key in other.best:
@@ -274,12 +278,13 @@ def solve(state: np.ndarray, heuristic: Callable | None = None,
             expanded += 1
             batch_expanded += 1
             current = np.frombuffer(key, dtype=np.uint8)
-            for action, child in enumerate(current[PERMUTATIONS]):
+            for action in _ACTIONS_AFTER[last_face + 1]:
+                child = current[PERMUTATIONS[action]]
                 child_key = child.tobytes()
                 if cost + 1 < frontier.best.get(child_key, float("inf")):
                     frontier.best[child_key] = cost + 1
                     frontier.parents[child_key] = (key, action)
-                    pending[child_key] = cost + 1
+                    pending[child_key] = (cost + 1, action // 3)
                     generated += 1
                 if child_key in other.best and child_key in frontier.best:
                     return finish(child_key, "frontiers met")
@@ -296,10 +301,10 @@ def solve(state: np.ndarray, heuristic: Callable | None = None,
             reason = stop_reason()
             if reason is not None:
                 return finish(None, reason)
-            for (key, cost), estimate in zip(candidates, estimates):
+            for (key, (cost, next_face)), estimate in zip(candidates, estimates):
                 if cost != frontier.best[key]:
                     continue
                 priority = cost + heuristic_weight * max(0.0, float(estimate))
-                heapq.heappush(frontier.heap, (priority, next(serial), cost, key))
+                heapq.heappush(frontier.heap, (priority, next(serial), cost, next_face, key))
         side = 1 - side
     return finish(None, "search frontier exhausted")

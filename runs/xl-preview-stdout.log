@@ -1,2 +1,0 @@
-{"event": "application_ready", "url": "http://127.0.0.1:8765/", "model": {"source": "MaleCNS v1.0", "nodes": 4096, "edges": 396317, "checkpoint": "D:\\MaleCNS\\runs\\xl-value\\best-search.pt", "device": "cuda", "learning": "anchored fitted value iteration v1", "validation_mae": 0.44832783937454224, "parameters": 1001630, "internal_steps": 12, "ports": 128, "search_batch_size": 128, "search_strategy": "bidirectional"}}
-Press Ctrl+C to stop the local application.

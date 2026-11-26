@@ -10,6 +10,8 @@ if (-not $taskPython) {
     $taskVenv = Join-Path $taskRoot ".venv\Scripts\python.exe"
     if (Test-Path -LiteralPath $taskVenv) {
         $taskPython = $taskVenv
+    } elseif (Test-Path -LiteralPath "D:\Lerobot\.conda\lerobot\python.exe") {
+        $taskPython = "D:\Lerobot\.conda\lerobot\python.exe"
     } elseif (Test-Path -LiteralPath "D:\conda\envs\lerobot\python.exe") {
         $taskPython = "D:\conda\envs\lerobot\python.exe"
     } else {

@@ -8,12 +8,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .cube import MOVES, SOLVED, apply_moves, is_solved, successors
+from .cube import MOVES, apply_moves, is_solved
 from .dataset import load_dataset
 from .project import validate_project_checkpoint
 from .search_validation import (
     build_search_validation_suite, evaluate_search_validation,
-    search_validation_settings, suite_forbidden_keys,
+    search_validation_settings, validate_search_suite,
 )
 from .train import load_checkpoint
 
@@ -33,53 +33,6 @@ def _require_fingerprints(value: dict, metadata: dict, label: str,
         raise ValueError(f"{label} dataset and split fingerprints must match the evaluation dataset")
 
 
-def _validate_file_suite(suite: dict, exact_keys: frozenset) -> None:
-    """Never trust serialized states or claims of isolation in a manifest."""
-    if (not isinstance(suite, dict) or type(suite.get("format_version")) is not int
-            or suite["format_version"] != 1):
-        raise ValueError("Validation manifest contains an unsupported search suite")
-    settings = search_validation_settings({"search_validation": suite.get("settings")})
-    rows = suite.get("samples")
-    expected = {(depth, sample) for depth in settings["depths"]
-                for sample in range(settings["samples_per_depth"])}
-    if not isinstance(rows, list) or len(rows) != len(expected):
-        raise ValueError("Validation search suite has an invalid sample count")
-    seen, reserved = set(), set()
-    fields = {"generating_depth", "sample", "scramble", "state_hex", "state_sha256"}
-    for row in rows:
-        if not isinstance(row, dict) or set(row) != fields:
-            raise ValueError("Validation search suite has malformed sample fields")
-        depth, sample = row["generating_depth"], row["sample"]
-        if (type(depth) is not int or type(sample) is not int
-                or (depth, sample) not in expected or (depth, sample) in seen):
-            raise ValueError("Validation search suite has invalid or repeated sample identities")
-        seen.add((depth, sample))
-        scramble = row["scramble"]
-        if (not isinstance(scramble, list) or len(scramble) != depth
-                or any(not isinstance(move, str) or move not in MOVES for move in scramble)):
-            raise ValueError("Validation search suite contains an illegal scramble")
-        state_hex = row["state_hex"]
-        try:
-            key = bytes.fromhex(state_hex) if isinstance(state_hex, str) else b""
-        except ValueError as error:
-            raise ValueError("Validation search suite contains malformed state_hex") from error
-        if len(key) != 54 or key.hex() != state_hex:
-            raise ValueError("Validation search suite state_hex must encode exactly 54 facelets")
-        state = np.frombuffer(key, dtype=np.uint8)
-        if (np.any(state > 5) or not np.array_equal(apply_moves(SOLVED, scramble), state)
-                or is_solved(state)):
-            raise ValueError("Validation search suite state does not match its legal scramble")
-        if row["state_sha256"] != hashlib.sha256(key).hexdigest():
-            raise ValueError("Validation search suite state fingerprint differs from its contents")
-        cluster = {key, *(child.tobytes() for child in successors(state))}
-        if cluster & exact_keys or cluster & reserved:
-            raise ValueError("Validation search suite overlaps the exact dataset or another sample cluster")
-        reserved.update(cluster)
-    payload = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if suite.get("sha256") != hashlib.sha256(payload).hexdigest():
-        raise ValueError("Validation search suite fingerprint differs from its contents")
-
-
 def _manifest_exclusion(path: Path, metadata: dict, checkpoint: dict, exact_keys: frozenset):
     manifest_hash = _file_hash(path)
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -91,7 +44,7 @@ def _manifest_exclusion(path: Path, metadata: dict, checkpoint: dict, exact_keys
     protocol = manifest.get("protocol")
     _require_fingerprints(protocol, metadata, "Validation manifest protocol")
     suite = manifest.get("search_validation")
-    _validate_file_suite(suite, exact_keys)
+    forbidden = validate_search_suite(suite, exact_keys)
     recorded = protocol.get("search_validation")
     if (not isinstance(recorded, dict) or recorded.get("suite_sha256") != suite["sha256"]
             or recorded.get("settings") != suite["settings"]):
@@ -100,7 +53,6 @@ def _manifest_exclusion(path: Path, metadata: dict, checkpoint: dict, exact_keys
     if selected is not None and (not isinstance(selected, dict)
                                  or selected.get("suite_sha256") != suite["sha256"]):
         raise ValueError("Checkpoint search-validation fingerprint differs from the manifest")
-    forbidden = suite_forbidden_keys(suite)
     return forbidden, {
         "path": str(path), "file_sha256": manifest_hash,
         "suite_sha256": suite["sha256"], "samples": len(suite["samples"]),
@@ -115,27 +67,41 @@ def evaluate_search(checkpoint_path: str | Path, dataset_path: str | Path,
                     heuristic_weight: float = 5.0, expansion_batch_size: int = 32,
                     validation_manifest: str | Path | None = None,
                     output_path: str | Path | None = None,
-                    search_strategy: str = "forward") -> dict:
-    """Test one model; generating lengths are sampling bounds, never labels."""
-    if search_strategy not in ("forward", "bidirectional"):
-        raise ValueError("search_strategy must be forward or bidirectional")
-    settings = search_validation_settings({"search_validation": {
-        "depths": [10, 12, 14] if depths is None else depths,
-        "samples_per_depth": samples_per_depth, "seed": seed,
-        "max_seconds": max_seconds, "max_expansions": max_expansions,
-        "heuristic_weight": heuristic_weight, "expansion_batch_size": expansion_batch_size,
-    }})
+                    search_strategy: str = "forward",
+                    xl_manifest: str | Path | None = None) -> dict:
+    """Test one model, using the frozen protocol when xl_manifest is supplied."""
+    if xl_manifest is not None and validation_manifest is not None:
+        raise ValueError("Use either an XL holdout manifest or a validation manifest")
+    if xl_manifest is None:
+        if search_strategy not in ("forward", "bidirectional"):
+            raise ValueError("search_strategy must be forward or bidirectional")
+        settings = search_validation_settings({"search_validation": {
+            "depths": [10, 12, 14] if depths is None else depths,
+            "samples_per_depth": samples_per_depth, "seed": seed,
+            "max_seconds": max_seconds, "max_expansions": max_expansions,
+            "heuristic_weight": heuristic_weight, "expansion_batch_size": expansion_batch_size,
+        }})
     checkpoint_path = Path(checkpoint_path).expanduser().resolve()
     dataset_path = Path(dataset_path).expanduser().resolve()
     manifest_path = (Path(validation_manifest).expanduser().resolve()
                      if validation_manifest is not None else None)
+    xl_path = Path(xl_manifest).expanduser().resolve() if xl_manifest is not None else None
     output = Path(output_path).expanduser().resolve() if output_path is not None else None
     suite_path = output.with_suffix(".suite.json") if output is not None else None
+    protected = {checkpoint_path, dataset_path, manifest_path, xl_path}
+    if xl_path is not None:
+        from .xl_development import TRAINING_MANIFEST, _load_manifest
+
+        protected.add(TRAINING_MANIFEST.resolve())
     if output is not None:
-        protected = {checkpoint_path, dataset_path, manifest_path}
-        if output.suffix.lower() != ".json" or output in protected or suite_path in protected:
+        targets = {output, suite_path, output.with_suffix(output.suffix + ".tmp"),
+                   suite_path.with_suffix(suite_path.suffix + ".tmp")}
+        if output.suffix.lower() != ".json" or targets & protected:
             raise ValueError("Evaluation output must be a .json path distinct from all input files")
     data = load_dataset(dataset_path)
+    if xl_path is not None:
+        frozen, metadata = _load_manifest(xl_path)
+        _require_fingerprints(metadata, data["metadata"], "XL holdout manifest", "sha256", "split_sha256")
     checkpoint_hash = _file_hash(checkpoint_path)
     model, device, checkpoint = load_checkpoint(checkpoint_path, device_name)
     if _file_hash(checkpoint_path) != checkpoint_hash:
@@ -146,15 +112,22 @@ def evaluate_search(checkpoint_path: str | Path, dataset_path: str | Path,
     if (isinstance(val_mae, bool) or not isinstance(val_mae, (int, float))
             or not math.isfinite(val_mae)):
         raise ValueError("Checkpoint must record a finite exact validation MAE")
-    exact_keys = frozenset(row.tobytes() for row in data["states"])
-    excluded, validation = exact_keys, None
-    if manifest_path is not None:
-        forbidden, validation = _manifest_exclusion(manifest_path, data["metadata"], checkpoint, exact_keys)
-        excluded |= forbidden
-    suite = build_search_validation_suite(settings, excluded)
-    suite["isolation"] = ("test parents and all 18 successors are disjoint from the complete exact dataset "
-                          "and the supplied search-validation parent/successor clusters")
-    suite["purpose"] = "final search acceptance; not checkpoint selection"
+    validation = None
+    if xl_path is not None:
+        suite = frozen["final_acceptance"]
+        settings = suite["settings"]
+        search_strategy = frozen["protocol"]["search_strategy"]
+        validation = frozen["old_validation"]
+    else:
+        exact_keys = frozenset(row.tobytes() for row in data["states"])
+        excluded = exact_keys
+        if manifest_path is not None:
+            forbidden, validation = _manifest_exclusion(manifest_path, data["metadata"], checkpoint, exact_keys)
+            excluded |= forbidden
+        suite = build_search_validation_suite(settings, excluded)
+        suite["isolation"] = ("test parents and all 18 successors are disjoint from the complete exact dataset "
+                              "and the supplied search-validation parent/successor clusters")
+        suite["purpose"] = "final search acceptance; not checkpoint selection"
     if search_strategy == "forward":
         summary = evaluate_search_validation(model, device, suite, val_mae)
     else:
@@ -187,11 +160,13 @@ def evaluate_search(checkpoint_path: str | Path, dataset_path: str | Path,
         "search_strategy": search_strategy,
         "dataset": str(dataset_path), "dataset_sha256": data["metadata"]["sha256"],
         "dataset_split_sha256": data["metadata"]["split_sha256"],
-        "excluded_exact_states": len(exact_keys), "validation_exclusion": validation,
+        "excluded_exact_states": len(data["states"]), "validation_exclusion": validation,
         "budget": {key: settings[key] for key in
                    ("max_seconds", "max_expansions", "heuristic_weight", "expansion_batch_size")},
         "test_suite": suite, **summary,
     }
+    if xl_path is not None:
+        report["xl_holdout_manifest"] = {"path": str(xl_path), "manifest_sha256": frozen["manifest_sha256"]}
     if output is not None:
         report["output"] = str(output)
         report["suite_file"] = str(suite_path)

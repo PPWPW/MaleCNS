@@ -40,12 +40,16 @@ def render_visualization(scramble: str = "", moves: str = "",
 def build_visualization(scramble: str = "", moves: str = "",
                         output: str | Path = "runs/cube-visualizer.html",
                         checkpoint: str | Path | None = None, device: str = "auto",
-                        max_expansions: int = 20_000, max_seconds: float = 30.0) -> dict:
+                        max_expansions: int = 20_000, max_seconds: float = 30.0,
+                        heuristic_weight: float = 1.0, expansion_batch_size: int = 1,
+                        search_strategy: str = "forward") -> dict:
     """Export manual moves or a verified checkpoint-guided solution for replay.
 
     The browser starts from ``solved`` and applies ``episode.scramble`` before
     replaying ``episode.moves``. No network or browser process is required.
     """
+    if search_strategy not in ("forward", "bidirectional"):
+        raise ValueError("search_strategy must be forward or bidirectional")
     scramble_moves, replay_moves = parse_moves(scramble), parse_moves(moves)
     if checkpoint is not None and replay_moves:
         raise ValueError("Choose either explicit moves or a checkpoint-generated replay")
@@ -66,23 +70,33 @@ def build_visualization(scramble: str = "", moves: str = "",
     metadata = {"source": "manual/demo", "label": "手动动作演示"}
     if checkpoint is not None:
         # Ordinary interactive exports do not import or initialize PyTorch.
+        from .bidirectional_search import solve as bidirectional_solve
         from .search import solve
         from .train import load_checkpoint, predict
 
         model, inference_device, saved = load_checkpoint(checkpoint, device)
         graph = saved.get("graph")
         source = graph["metadata"]["source"] if graph is not None else "MLP baseline"
-        result = solve(state, heuristic=lambda batch: predict(model, batch, inference_device),
-                       heuristic_name=source, max_expansions=max_expansions,
-                       max_seconds=max_seconds)
+        solver = bidirectional_solve if search_strategy == "bidirectional" else solve
+        extra = {}
+        if heuristic_weight != 1.0:
+            extra["heuristic_weight"] = heuristic_weight
+        if expansion_batch_size != 1:
+            extra["expansion_batch_size"] = expansion_batch_size
+        result = solver(state, heuristic=lambda batch: predict(model, batch, inference_device),
+                        heuristic_name=source, max_expansions=max_expansions,
+                        max_seconds=max_seconds, **extra)
         if not result.solved:
             raise ValueError(f"Checkpoint-guided search failed: {result.reason}")
         replay_moves = parse_moves(" ".join(result.moves))
         if not is_solved(apply_moves(state, replay_moves)):
             raise ValueError("Checkpoint-guided search returned an invalid solution")
+        search_meta = result.to_dict()
+        if search_strategy != "forward":
+            search_meta["search_strategy"] = search_strategy
         metadata = {"source": source, "label": "模型估值 + 搜索回放",
                     "checkpoint": str(Path(checkpoint).expanduser().resolve()),
-                    "device": str(inference_device), "search": result.to_dict()}
+                    "device": str(inference_device), "search": search_meta}
     metadata["solved"] = bool(is_solved(apply_moves(state, replay_moves)))
 
     payload = {

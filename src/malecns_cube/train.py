@@ -41,13 +41,23 @@ def graph_from_checkpoint(data):
 
 
 @torch.no_grad()
-def predict(model, states: np.ndarray, device, batch_size: int = 256) -> np.ndarray:
+def predict(model, states: np.ndarray, device, batch_size: int | None = None) -> np.ndarray:
     model.eval()
+    target_device = torch.device(device)
+    use_fp16 = (target_device.type == "cuda"
+                and hasattr(model, "forward_fp16")
+                and getattr(model, "propagation", None) == "dense")
+    chunk = (4096 if use_fp16 else 2048 if target_device.type == "cuda" else 256) if batch_size is None else batch_size
+    if chunk < 1:
+        raise ValueError("batch_size must be positive")
+    if not len(states):
+        return np.empty(0, dtype=np.float32)
+    infer = model.forward_fp16 if use_fp16 else model
     results = []
-    for start in range(0, len(states), batch_size):
-        tensor = torch.tensor(states[start:start + batch_size], dtype=torch.uint8, device=device)
-        results.append(model(tensor).cpu().numpy())
-    return np.concatenate(results) if results else np.empty(0, dtype=np.float32)
+    for start in range(0, len(states), chunk):
+        tensor = torch.as_tensor(states[start:start + chunk], dtype=torch.uint8, device=target_device)
+        results.append(infer(tensor).cpu().numpy())
+    return results[0] if len(results) == 1 else np.concatenate(results)
 
 
 def distance_metrics(model, data: dict, split: str, device) -> dict:

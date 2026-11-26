@@ -2,7 +2,7 @@
 
 本阶段针对原 256 节点模型在十步以上打乱中容易耗尽搜索预算的问题，扩大真实连接组子图、输入输出映射和训练状态范围。仍采用 MaleCNS 约束的距离估值网络与有预算限制的搜索，不新增对照实验。
 
-**本轮状态：30 轮监督预训练、12,000 次价值迭代、最终求解验收、模型导出与浏览器验收均已完成。** 两阶段累计训练约 36.94 分钟。本次 15 个验收状态成功复原 8 个，原 256 节点权重保留。服务已用普通启动命令加载大型 CUDA 模型。部署的搜索模型来自第 10,000 次更新，精确浅层验证 MAE 为 0.4419351；监督初始化的 0.0732431 是另一份浅层最佳权重的误差，不能写成部署模型误差。后续 4,096 节点长训练见 [XL 训练记录](XL_TRAINING.md)。
+**本轮状态：30 轮监督预训练、12,000 次价值迭代、最终求解验收、模型导出与浏览器验收均已完成。** 两阶段累计训练约 36.94 分钟。本次 15 个验收状态成功复原 8 个，原 256 节点权重保留。服务可加载大型 CUDA 模型；部署的搜索模型来自第 10,000 次更新，精确浅层验证 MAE 为 0.4419351；监督初始化的 0.0732431 是另一份浅层最佳权重的误差，不能写成部署模型误差。后续 4,096 节点宽端口扩容与 10～5,000 步 80/80 独立验收见 [4096 节点模型报告](XL_MODEL.md)。
 
 ## 模型规模与连接约束
 
@@ -22,7 +22,7 @@
 
 `dense` 表示把原有连接写入一个稠密存储的矩阵，以使用 GPU 矩阵乘法。**未连接位置始终为零，且没有可训练参数。** 它没有把真实稀疏拓扑变成全连接循环网络。可训练的是原有边的正幅值缩放、节点偏置、节点更新系数，以及输入输出映射。原有边的方向与符号保持固定。递质符号仍采用受体无关的简化约定，不能视为每条突触作用的实测结果。
 
-已生成的 `malecns-1024.npz` 也保留供资源调整使用，本次正式训练使用 2,048 节点图。图规模与来源指纹记录在 `runs/large-graph-summary.json`，完整路径诊断在 `runs/large-graph-2048-ports128.json`。
+本次正式训练使用 2,048 节点图 `data/processed/malecns-2048.npz`，完整路径可达性可通过 `inspect-graph` 命令随时复验。
 
 ## 数据与训练协议
 
@@ -37,7 +37,7 @@
 | 4 | 43,239 |
 | 5 | 574,908 |
 
-按实际状态划分训练 497,319、验证 62,165、测试 62,165；复原锚点留在训练集。生成耗时约 5.67 秒，压缩文件 11,575,255 字节。加载器已验证状态不重复、三个划分完整且互斥，以及内容与划分指纹一致。原深度 4 数据保留。本次统计在 `runs/large-dataset-summary.json`。
+按实际状态划分训练 497,319、验证 62,165、测试 62,165；复原锚点留在训练集。生成耗时约 5.67 秒，压缩文件 11,575,255 字节。加载器已验证状态不重复、三个划分完整且互斥，以及内容与划分指纹一致。原深度 4 数据保留，完整统计内嵌于 `data/processed/shallow-depth5.npz` 元数据。
 
 训练分两个阶段：
 
@@ -81,7 +81,7 @@
 | PyTorch 保留显存峰值 | 178.0 MiB |
 | 损失有限性 | 通过 |
 
-原始记录为 `runs/large-resource-profile.json`。这是随机初始化下的硬件校准，不是训练结果。12,000 次更新仅按该速度计算约 16.2 分钟；完整流程还包括监督预训练、CPU 采样与隔离检查、完整验证集推理、搜索验证和保存，实际总耗时应以训练 `summary.json` 为准。PyTorch 分配量不包含所有 CUDA 驱动与桌面开销。
+这是随机初始化下的硬件校准，不是训练结果。12,000 次更新仅按该速度计算约 16.2 分钟；完整流程还包括监督预训练、CPU 采样与隔离检查、完整验证集推理、搜索验证和保存，实际总耗时应以训练 `summary.json` 为准。PyTorch 分配量不包含所有 CUDA 驱动与桌面开销。
 
 ## 从原始数据复现
 
@@ -123,10 +123,10 @@ Set-Location D:\MaleCNS
 该命令报告浅层测试误差，不自动证明深层求解。选定 `best-search.pt` 后，执行一次固定协议的求解验收：
 
 ```powershell
-.\scripts\run.ps1 evaluate-search --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/large-value/manifest.json --depths 10 12 14 --samples-per-depth 5 --seed 4210 --max-seconds 15 --max-expansions 100000 --heuristic-weight 5.0 --expansion-batch-size 32 --device cuda --output runs/large-search-acceptance.json
+.\scripts\run.ps1 evaluate-search --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/large-value/manifest.json --depths 10 12 14 --samples-per-depth 5 --seed 4210 --max-seconds 15 --max-expansions 100000 --heuristic-weight 5.0 --expansion-batch-size 32 --device cuda --output runs/large-value/search-acceptance.json
 ```
 
-`--validation-manifest` 用于核对训练协议及固定验证集的来源指纹，并排除其父状态与后继群；省略它便不能执行这部分排除。报告逐例保存打乱、状态指纹、是否成功、解步数、扩展数及耗时，并检查所有成功路径回放至复原态。旁边的 `runs/large-search-acceptance.suite.json` 保存本次生成的状态集合。验收预算与大型页面默认值一致，但验收仅覆盖该次生成的有限状态，仍未审计全部在线 Bellman 采样历史，不能保证任意打乱的成功率。
+`--validation-manifest` 用于核对训练协议及固定验证集的来源指纹，并排除其父状态与后继群；省略它便不能执行这部分排除。报告逐例保存打乱、状态指纹、是否成功、解步数、扩展数及耗时，并检查所有成功路径回放至复原态。旁边的 `runs/large-value/search-acceptance.suite.json` 保存本次生成的状态集合。验收预算与大型页面默认值一致，但验收仅覆盖该次生成的有限状态，仍未审计全部在线 Bellman 采样历史，不能保证任意打乱的成功率。
 
 ## 导出并重启正式项目
 
@@ -143,7 +143,7 @@ Set-Location D:\MaleCNS
 
 ## 正式运行结果记录
 
-已完成的训练结果来自 `runs/large-supervised/summary.json`、`runs/large-value/summary.json` 与相应 `metrics.jsonl`。求解验收来自 `runs/large-search-acceptance.json`，浅层测试来自 `runs/large-value/test-selected-search.json`，部署信息来自 `models/malecns-cube-large.json`。
+已完成的训练结果来自 `runs/large-supervised/summary.json`、`runs/large-value/summary.json` 与相应 `metrics.jsonl`。求解验收来自 `runs/large-value/search-acceptance.json`，浅层测试来自 `runs/large-value/test-selected-search.json`，部署信息来自 `models/malecns-cube-large.json`。
 
 | 项目 | 状态 |
 |---|---|
@@ -171,7 +171,7 @@ Set-Location D:\MaleCNS
 | 14 | 1 / 5 |
 | 总计 | 8 / 15 |
 
-每组仅 5 个状态，样本很少。12 步组比 10 步组成功更多不能说明更深打乱更容易；状态的实际最短距离未知，个例难度也不同。本次记录说明扩大模型能够在规定预算内求解部分十步以上生成的状态，尚未稳定解决该范围的全部状态。完整动作、失败原因和回放校验见 [最终求解报告](../runs/large-search-acceptance.json)，固定状态集合见 [验收状态](../runs/large-search-acceptance.suite.json)。
+每组仅 5 个状态，样本很少。12 步组比 10 步组成功更多不能说明更深打乱更容易；状态的实际最短距离未知，个例难度也不同。本次记录说明扩大模型能够在规定预算内求解部分十步以上生成的状态，尚未稳定解决该范围的全部状态。完整动作、失败原因和回放校验见 [最终求解报告](../runs/large-value/search-acceptance.json)，固定状态集合见 [验收状态](../runs/large-value/search-acceptance.suite.json)。
 
 部署与保留权重的 SHA-256：
 
@@ -181,4 +181,4 @@ Set-Location D:\MaleCNS
 | 源 `runs/large-value/best-search.pt` | `a9672a66604300a40b29344f3316ec3fc3172450b2e2150e0df814881552621c` |
 | 保留 `models/malecns-cube.pt` | `a5d412e52009d88fe0a5bdbd491498024a1363cb4de7053ac7fd3c6568cc6076`，与原文件一致 |
 
-监督记录位于 `runs/large-supervised`，价值迭代记录位于 `runs/large-value`。`manifest.json` 记录协议，`metrics.jsonl` 记录过程，完成后生成 `summary.json`。评估和部署应记录实际使用的检查点，避免把不同选择规则产生的权重混在同一结果中。浏览器案例从独立验收的成功样本中选取用于界面回归，不增加验收样本数；[页面截图](../runs/large-model-preview.png) 与 [完成审计](../runs/large-training-checks.json) 保存了核验结果。
+监督记录位于 `runs/large-supervised`，价值迭代记录位于 `runs/large-value`。`manifest.json` 记录协议，`metrics.jsonl` 记录过程，完成后生成 `summary.json`。评估和部署应记录实际使用的检查点，避免把不同选择规则产生的权重混在同一结果中。

@@ -62,19 +62,19 @@ def _solve_request(payload, default_budget=None) -> tuple[list[str], dict]:
             raise ValueError("scramble must contain only legal cube moves")
     else:
         raise ValueError("scramble must be a move string or list of move strings")
-    if len(scramble) > 1000:
-        raise ValueError("scramble cannot exceed 1000 moves")
+    if len(scramble) > 10_000:
+        raise ValueError("scramble cannot exceed 10000 moves")
     budget = {**(default_budget or DEFAULT_BUDGET),
               **{key: payload[key] for key in DEFAULT_BUDGET if key in payload}}
-    for key, upper, allow_zero in (("max_seconds", 60, False), ("heuristic_weight", 5, True)):
+    for key, upper, allow_zero in (("max_seconds", 60, False), ("heuristic_weight", 25, True)):
         value = budget[key]
         if (isinstance(value, bool) or not isinstance(value, (int, float))
                 or value > upper or (value < 0 if allow_zero else value <= 0)
                 or not math.isfinite(value)):
             raise ValueError(f"{key} must be finite and {'nonnegative' if allow_zero else 'positive'}, at most {upper}")
     expansions = budget["max_expansions"]
-    if isinstance(expansions, bool) or not isinstance(expansions, int) or not 1 <= expansions <= 200_000:
-        raise ValueError("max_expansions must be an integer between 1 and 200000")
+    if isinstance(expansions, bool) or not isinstance(expansions, int) or not 1 <= expansions <= 300_000:
+        raise ValueError("max_expansions must be an integer between 1 and 300000")
     return list(scramble), budget
 
 
@@ -95,7 +95,7 @@ class CubeServer(ThreadingHTTPServer):
         self.default_budget = {**DEFAULT_BUDGET,
                                "max_seconds": 60.0 if graph_nodes >= 4096 else 15.0,
                                "max_expansions": 200_000 if graph_nodes >= 4096 else 100_000 if self.search_batch_size > 1 else 20_000,
-                               "heuristic_weight": 5.0 if self.search_batch_size > 1 else 1.5}
+                               "heuristic_weight": 15.0 if graph_nodes >= 4096 else 5.0 if self.search_batch_size > 1 else 1.5}
         self.model_info = {
             "source": str(metadata.get("source", "MaleCNS")),
             "nodes": len(graph["node_ids"]), "edges": len(graph["sources"]),

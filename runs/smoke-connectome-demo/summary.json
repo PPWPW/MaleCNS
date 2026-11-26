@@ -1,7 +1,0 @@
-{
-  "best_val_mae": 0.5671888589859009,
-  "epochs": 12,
-  "checkpoint": "D:\\MaleCNS\\runs\\smoke-connectome-demo\\best.pt",
-  "graph_source": "SYNTHETIC DEMO - NOT MaleCNS",
-  "seconds": 2.925396400038153
-}

@@ -104,12 +104,12 @@ class ApplicationTests(unittest.TestCase):
 
     def test_invalid_inputs_budgets_and_json_are_rejected_before_search(self):
         cases = [[], {"scramble": 7}, {"scramble": "R nope"}, {"scramble": ["R", 5]},
-                 {"scramble": ["R"] * 1001}, {"max_seconds": 0}, {"max_seconds": 61},
+                 {"scramble": ["R"] * 10001}, {"max_seconds": 0}, {"max_seconds": 61},
                  {"max_seconds": True}, {"max_seconds": "5"}, {"max_seconds": float("nan")},
                  {"max_seconds": float("inf")}, {"max_seconds": 10 ** 400},
                  {"max_seconds": -(10 ** 400)}, {"max_expansions": 1.5},
-                 {"max_expansions": True}, {"max_expansions": 0}, {"max_expansions": 200_001},
-                 {"heuristic_weight": -0.1}, {"heuristic_weight": 6}, {"unknown": 1}]
+                 {"max_expansions": True}, {"max_expansions": 0}, {"max_expansions": 300_001},
+                 {"heuristic_weight": -0.1}, {"heuristic_weight": 26}, {"unknown": 1}]
         with patch("malecns_cube.app.solve") as solve:
             for payload in cases:
                 with self.subTest(payload=payload):
@@ -177,7 +177,7 @@ class ApplicationTests(unittest.TestCase):
                     self.assertEqual(result["model"]["search_strategy"],
                                      "bidirectional" if nodes >= 4096 else "forward")
                     self.assertEqual(result["default_budget"]["heuristic_weight"],
-                                     5.0 if expected_batch > 1 else 1.5)
+                                     15.0 if nodes >= 4096 else 5.0 if expected_batch > 1 else 1.5)
                     self.assertEqual(result["default_budget"]["max_expansions"],
                                      200_000 if nodes >= 4096 else 100_000 if expected_batch > 1 else 20_000)
                     self.assertEqual(result["default_budget"]["max_seconds"],
@@ -303,6 +303,20 @@ class ApplicationTests(unittest.TestCase):
             with self.subTest(port=port), self.assertRaises(ValueError):
                 make_server("fixture.pt", "cpu", port)
         self.loader.assert_called_once()
+
+    def test_tempdir_fallback_allows_readonly_import(self):
+        import tempfile
+        from malecns_cube import _ensure_tempdir
+
+        previous = tempfile.tempdir
+        try:
+            tempfile.tempdir = None
+            with patch("tempfile.gettempdir", side_effect=FileNotFoundError(2, "No usable temporary directory")):
+                _ensure_tempdir()
+            self.assertIsInstance(tempfile.tempdir, str)
+            self.assertTrue(len(tempfile.tempdir) > 0)
+        finally:
+            tempfile.tempdir = previous
 
 
 if __name__ == "__main__":

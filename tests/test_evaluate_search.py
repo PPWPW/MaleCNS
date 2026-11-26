@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from malecns_cube import xl_development as xl
 from malecns_cube.cli import make_parser, run
 from malecns_cube.cube import SOLVED, apply_moves, inverse_move, is_solved
 from malecns_cube.dataset import build_dataset, load_dataset
@@ -104,6 +105,42 @@ class EvaluateSearchTests(unittest.TestCase):
         self.assertEqual(report["search_strategy"], "bidirectional")
         self.assertEqual(report["solved"], 0)
         self.assertTrue(all("bidirectional" in row["heuristic"] for row in report["results"]))
+
+    def test_xl_holdout_evaluates_only_frozen_rows_with_the_manifest_budget(self):
+        old_path, _ = self.manifest()
+        frozen_path = self.root / "xl.json"
+        output = self.root / "report.json"
+        outcome = SearchResult(False, [], 1, 19, 0.01, "expansion budget exhausted", "fixture")
+        with patch.multiple(xl, DATASET=self.dataset, TRAINING_MANIFEST=old_path,
+                            DEVELOPMENT_DEPTHS=[4], DEVELOPMENT_PER_DEPTH=2, FINAL_DEPTHS=[5]):
+            xl.prepare_xl_suites(frozen_path)
+            frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
+            with patch("malecns_cube.evaluate_search.build_search_validation_suite") as build, \
+                    patch("malecns_cube.search_validation.solve") as forward, \
+                    patch("malecns_cube.search_validation.bidirectional_solve", return_value=outcome) as search:
+                report = self.evaluate(xl_manifest=frozen_path, output_path=output)
+                build.assert_not_called()
+                forward.assert_not_called()
+        suite = frozen["final_acceptance"]
+        self.assertEqual(report["test_suite"], suite)
+        self.assertEqual(report["xl_holdout_manifest"], {"path": str(frozen_path.resolve()),
+                                                       "manifest_sha256": frozen["manifest_sha256"]})
+        self.assertEqual(report["search_strategy"], "bidirectional")
+        self.assertEqual(report["budget"], xl.BUDGET)
+        self.assertEqual([call.args[0].tobytes().hex() for call in search.call_args_list],
+                         [row["state_hex"] for row in suite["samples"]])
+        for call in search.call_args_list:
+            self.assertEqual({key: call.kwargs[key] for key in xl.BUDGET}, xl.BUDGET)
+        self.assertEqual(json.loads(output.with_suffix(".suite.json").read_text(encoding="utf-8")), suite)
+
+    def test_xl_manifest_is_mutually_exclusive_and_cannot_be_overwritten(self):
+        frozen_path = self.root / "xl.suite.json"
+        with self.assertRaisesRegex(ValueError, "either an XL holdout manifest or a validation manifest"):
+            self.evaluate(xl_manifest=frozen_path, validation_manifest=self.root / "old.json")
+        for output in (frozen_path, self.root / "xl.json"):
+            with self.subTest(output=output), self.assertRaisesRegex(ValueError, "distinct"):
+                self.evaluate(xl_manifest=frozen_path, output_path=output)
+        self.loader.assert_not_called()
 
     def test_output_saves_full_suite_and_replay_verified_solutions(self):
         settings = search_validation_settings({"search_validation": {
