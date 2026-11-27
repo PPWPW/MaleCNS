@@ -24,6 +24,7 @@ def make_parser() -> argparse.ArgumentParser:
     app.add_argument("--checkpoint")
     app.add_argument("--port", type=int, default=8765)
     app.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    app.add_argument("--view", choices=("classic", "embodied"), default="classic")
     app.add_argument("--no-open", action="store_true")
 
     exporter = commands.add_parser("export-model", help="Export portable real MaleCNS inference weights")
@@ -161,6 +162,7 @@ def make_parser() -> argparse.ArgumentParser:
     visualizer.add_argument("--max-seconds", type=float, default=30)
     visualizer.add_argument("--heuristic-weight", type=float)
     visualizer.add_argument("--expansion-batch-size", type=int)
+    visualizer.add_argument("--style", choices=("classic", "embodied"), default="classic")
     visualizer.add_argument("--no-open", action="store_true", help="Save the player without opening a browser")
     return parser
 
@@ -169,7 +171,7 @@ def run(args) -> None:
     if args.command == "app":
         from .app import serve_app
         from .project import resolve_checkpoint
-        serve_app(resolve_checkpoint(args.checkpoint), args.device, args.port, not args.no_open)
+        serve_app(resolve_checkpoint(args.checkpoint), args.device, args.port, not args.no_open, args.view)
     elif args.command == "export-model":
         from .project import export_model
         emit(export_model(args.checkpoint, args.output, args.force))
@@ -278,7 +280,7 @@ def run(args) -> None:
             checkpoint=args.checkpoint, device=args.device,
             max_expansions=args.max_expansions, max_seconds=args.max_seconds,
             heuristic_weight=weight, expansion_batch_size=batch_size,
-            search_strategy=strategy)
+            search_strategy=strategy, style=args.style)
         if not args.no_open:
             import webbrowser
             try:

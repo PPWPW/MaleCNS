@@ -1,0 +1,1994 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MaleCNS · Embodied</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050811;
+      --grid-2d: rgba(32, 54, 86, 0.18);
+      --ink: #e6eef8;
+      --muted: #7e93ab;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, var(--grid-2d) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-2d) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+    button, input { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+
+    /* Subtle calibration crosshairs matching reference frame */
+    .crosshair {
+      position: fixed; width: 13px; height: 13px; pointer-events: none; z-index: 20; opacity: .42;
+    }
+    .crosshair::before, .crosshair::after {
+      content: ""; position: absolute; background: #647d9c;
+    }
+    .crosshair::before { left: 6px; top: 0; width: 1px; height: 13px; }
+    .crosshair::after { top: 6px; left: 0; height: 1px; width: 13px; }
+    .ch-tl { top: 14px; left: 16px; }
+    .ch-tr { top: 14px; right: 16px; }
+    .ch-bl { bottom: 14px; left: 16px; }
+    .ch-br { bottom: 14px; right: 16px; }
+
+    /* Pure Unobstructed Dual-Pane Stage */
+    .split-stage {
+      position: fixed; inset: 0;
+      display: grid; grid-template-columns: 54% 46%;
+    }
+    .pane { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    .pane-left { border-right: 1px solid rgba(68, 108, 152, 0.24); }
+    .pane-right { background: #04070d; }
+    canvas.gl-canvas {
+      display: block; width: 100%; height: 100%; cursor: grab; touch-action: none;
+    }
+    canvas.gl-canvas:active { cursor: grabbing; }
+
+    /* Ultra-Minimalist Floating Pill Bar */
+    .control-pill {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 30;
+      display: flex; align-items: center; gap: 6px;
+      height: 42px; padding: 0 8px 0 10px;
+      border-radius: 999px;
+      background: rgba(11, 16, 26, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50);
+      white-space: nowrap;
+      transition: opacity .2s, transform .2s;
+    }
+    body.cinema-mode .control-pill {
+      opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(12px);
+    }
+    .pill-group { display: inline-flex; align-items: center; gap: 4px; }
+    .sep {
+      width: 1px; height: 16px; background: rgba(255, 255, 255, 0.10); margin: 0 3px; flex-shrink: 0;
+    }
+    .step-input {
+      width: 52px; height: 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.05);
+      text-align: center;
+      font-family: Consolas, monospace; font-size: 12px;
+      outline: none; padding: 0 6px;
+    }
+    .step-input:focus { border-color: rgba(56, 189, 248, 0.55); }
+    .step-input::-webkit-inner-spin-button,
+    .step-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .unit-label { font-size: 11px; color: var(--muted); margin: 0 2px 0 -2px; }
+
+    .control-pill button {
+      height: 28px; padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--ink);
+      font-size: 12px; font-weight: 500;
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background .14s, border-color .14s, opacity .14s;
+    }
+    .control-pill button:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .control-pill button:disabled { opacity: .35; cursor: default; }
+    .control-pill button.primary {
+      background: #e8f1fa;
+      color: #060b14;
+      font-weight: 600;
+      padding: 0 14px;
+    }
+    .control-pill button.primary:hover:not(:disabled) {
+      background: #ffffff;
+    }
+    .control-pill button.danger {
+      background: rgba(244, 63, 94, 0.20);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+    }
+    .control-pill button.icon-btn { width: 28px; padding: 0; font-size: 12px; }
+    .control-pill button.text-btn {
+      background: transparent; color: var(--muted); padding: 0 8px; font-family: Consolas, "Microsoft YaHei", sans-serif;
+    }
+    .control-pill button.text-btn:hover:not(:disabled) {
+      color: var(--ink); background: rgba(255, 255, 255, 0.07);
+    }
+
+    .status-text {
+      font-size: 12px; color: var(--muted); padding: 0 6px;
+      font-variant-numeric: tabular-nums;
+      max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+    }
+    .status-text.active { color: #7dd3fc; }
+    .status-text.error { color: #fda4af; }
+
+    .classic-btn {
+      text-decoration: none; font-size: 11px; color: var(--muted);
+      padding: 5px 9px; border-radius: 999px;
+      transition: color .14s, background .14s;
+    }
+    .classic-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.08); }
+
+    @media (max-width: 860px) {
+      .split-stage { grid-template-columns: 1fr; grid-template-rows: 52% 48%; }
+      .pane-left { border-right: 0; border-bottom: 1px solid rgba(68, 108, 152, 0.24); }
+      .control-pill { max-width: calc(100vw - 24px); overflow-x: auto; bottom: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="crosshair ch-tl"></div>
+  <div class="crosshair ch-tr"></div>
+  <div class="crosshair ch-bl"></div>
+  <div class="crosshair ch-br"></div>
+
+  <div class="split-stage">
+    <section class="pane pane-left" aria-label="三维果蝇与魔方">
+      <canvas id="fly-canvas" class="gl-canvas" title="拖拽旋转视角 · 滚轮缩放 · 双击复位"></canvas>
+    </section>
+    <section class="pane pane-right" aria-label="果蝇连接组神经元点云">
+      <canvas id="brain-canvas" class="gl-canvas" title="拖拽旋转视角 · 滚轮缩放 · 双击复位"></canvas>
+    </section>
+  </div>
+
+  <nav class="control-pill" aria-label="控制栏">
+    <input id="scramble-length" class="step-input" type="number" min="1" max="5000" value="20" title="随机打乱步数（1～5000）">
+    <span class="unit-label">步</span>
+    <button id="scramble">打乱</button>
+
+    <span class="sep"></span>
+
+    <button id="solve" class="primary" disabled>求解</button>
+    <button id="cancel-solve" class="danger" hidden>取消</button>
+
+    <div id="playback-group" class="pill-group" hidden>
+      <button id="play" class="icon-btn" title="播放 / 暂停">▶</button>
+      <button id="replay" class="icon-btn" title="重播">↺</button>
+      <button id="speed-btn" class="text-btn" title="切换回放速度">1×</button>
+    </div>
+
+    <button id="reset" class="text-btn" hidden>重置</button>
+
+    <span class="sep"></span>
+    <span id="status-text" class="status-text">连接中…</span>
+    <a id="classic-link" href="/" class="classic-btn" hidden>经典版</a>
+  </nav>
+
+  <script id="cube-bootstrap" type="application/json">__CUBE_BOOTSTRAP__</script>
+  <script>
+  'use strict';
+  (() => {
+    const boot = JSON.parse(document.getElementById('cube-bootstrap').textContent);
+    const $ = id => document.getElementById(id);
+    const faceNames = ['上 U', '右 R', '前 F', '下 D', '左 L', '后 B'];
+    const stickerHex = [
+      [0.965, 0.960, 0.925], // U: White
+      [0.890, 0.255, 0.215], // R: Red
+      [0.220, 0.725, 0.445], // F: Green
+      [0.955, 0.805, 0.210], // D: Yellow
+      [0.945, 0.515, 0.175], // L: Orange
+      [0.225, 0.525, 0.865], // B: Blue
+    ];
+    const allowed = new Set(boot.allowedMoves);
+    const basis = boot.basis;
+
+    // ===================== Vector & Matrix Utilities =====================
+    const vAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    const vSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const vScale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+    const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const vCross = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
+    const vLen = a => Math.hypot(a[0], a[1], a[2]);
+    const vNorm = a => {
+      const l = vLen(a) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    };
+    const vLerp = (a, b, t) => [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+    ];
+    const rotateAxis = (v, axis, angle) => {
+      const c = Math.cos(angle), s = Math.sin(angle), k = vDot(axis, v) * (1 - c);
+      const cr = vCross(axis, v);
+      return [
+        v[0] * c + cr[0] * s + axis[0] * k,
+        v[1] * c + cr[1] * s + axis[1] * k,
+        v[2] * c + cr[2] * s + axis[2] * k,
+      ];
+    };
+
+    function mat4Perspective(fovY, aspect, near, far) {
+      const f = 1 / Math.tan(fovY / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0,
+      ]);
+    }
+    function mat4LookAt(eye, target, up) {
+      const z = vNorm(vSub(eye, target));
+      const x = vNorm(vCross(up, z));
+      const y = vCross(z, x);
+      return new Float32Array([
+        x[0], y[0], z[0], 0,
+        x[1], y[1], z[1], 0,
+        x[2], y[2], z[2], 0,
+        -vDot(x, eye), -vDot(y, eye), -vDot(z, eye), 1,
+      ]);
+    }
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c * 4 + r] =
+            a[0 * 4 + r] * b[c * 4 + 0] +
+            a[1 * 4 + r] * b[c * 4 + 1] +
+            a[2 * 4 + r] * b[c * 4 + 2] +
+            a[3 * 4 + r] * b[c * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    function decodeBase64Bytes(b64) {
+      if (!b64) return new Uint8Array(0);
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+    function decodeInt16(b64) {
+      const bytes = decodeBase64Bytes(b64);
+      return new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+    }
+    function decodeUint16(b64) {
+      const bytes = decodeBase64Bytes(b64);
+      return new Uint16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+    }
+    function decodeInt8(b64) {
+      const bytes = decodeBase64Bytes(b64);
+      return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+
+    // ===================== Cube State & Solver State =====================
+    const parse = value => {
+      const moves = typeof value === 'string' ? value.trim().split(/\s+/).filter(Boolean) : value;
+      if (!Array.isArray(moves) || moves.length > 10000 || moves.some(m => !allowed.has(m))) {
+        throw new Error('动作应为 U R F D L B（可加 \' 或 2），空格分隔，最多 10000 步。');
+      }
+      return moves.slice();
+    };
+    const apply = (value, move) => boot.permutations[boot.allowedMoves.indexOf(move)].map(i => value[i]);
+    const applyMany = (value, moves) => moves.reduce((res, mv) => apply(res, mv), value.slice());
+    const inverse = move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : move + "'";
+
+    let state = boot.solved.slice(), origin = state.slice(), scrambleMoves = [], sequence = [], cursor = 0;
+    let metadata = {}, animation = null, playing = false, lastMove = null, playWaiters = [];
+    let solveLocked = false, solveGeneration = 0, activeJobId = null, cancelRequested = false, serviceStatus = null;
+    let celebrateUntil = 0;
+    let episodeUsesBrain = false;
+    const SPEED_STEPS = [1, 1.5, 2.5];
+    let speedIndex = 0;
+
+    // ===================== Neural Anatomy & Live Trace State =====================
+    let anatomy = null;
+    let currentTrace = null;
+    let traceGeneration = 0;
+    let neuronGlow = new Float32Array(0);
+    let neuronTarget = new Float32Array(0);
+    let activeWaveSlot = -1;
+    let activeStepSlot = -1;
+    let activeSynapses = [];
+    let liveSearchQueue = [];
+    let liveFrameTimer = 0;
+    let lastLiveSeq = -1;
+
+    function setStatus(text, mode = '') {
+      const el = $('status-text');
+      el.textContent = text;
+      el.classList.toggle('active', mode === 'active');
+      el.classList.toggle('error', mode === 'error');
+    }
+    function safeAction(fn) {
+      try { fn(); } catch (err) { setStatus(err.message, 'error'); }
+    }
+
+    // ===================== WebGL Shader Compiler =====================
+    function createProgram(gl, vsSource, fsSource) {
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(s) || 'Shader compile error');
+        }
+        return s;
+      };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog) || 'Program link error');
+      }
+      return prog;
+    }
+
+    // =========================================================================
+    // LEFT PANE: 3D DROSOPHILA MELANOGASTER + RUBIK'S CUBE ON PERSPECTIVE GRID
+    // =========================================================================
+    const flyCanvas = $('fly-canvas');
+    const glFly = flyCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+
+    const CUBE_CENTER = [0.22, -0.94, 0.54];
+    const CUBIE_STEP = 0.25;
+    const FLOOR_Y = CUBE_CENTER[1] - 1.5 * CUBIE_STEP - 0.015; // -1.33
+
+    // Wide heroic 3/4 view matching reference video framing (entire 3D grid platform + fly + compact cube)
+    let flyYaw = -0.76, flyPitch = 0.44, flyZoom = 1.0, flyAutoOrbit = false, flyDragging = false;
+
+    // Dynamic mesh builder for lit 3D triangles [x,y,z, nx,ny,nz, r,g,b, a]
+    class MeshBuilder {
+      constructor(capacityFloats = 160000) {
+        this.data = new Float32Array(capacityFloats);
+        this.offset = 0;
+      }
+      reset() { this.offset = 0; }
+      ensure(extra) {
+        if (this.offset + extra <= this.data.length) return;
+        const next = new Float32Array(Math.max(this.data.length * 2, this.offset + extra));
+        next.set(this.data);
+        this.data = next;
+      }
+      pushVert(p, n, c, a = 1.0) {
+        const o = this.offset;
+        this.data[o] = p[0]; this.data[o + 1] = p[1]; this.data[o + 2] = p[2];
+        this.data[o + 3] = n[0]; this.data[o + 4] = n[1]; this.data[o + 5] = n[2];
+        this.data[o + 6] = c[0]; this.data[o + 7] = c[1]; this.data[o + 8] = c[2];
+        this.data[o + 9] = a;
+        this.offset = o + 10;
+      }
+      addTri(p0, p1, p2, n0, n1, n2, c, a = 1.0) {
+        this.ensure(30);
+        this.pushVert(p0, n0, c, a);
+        this.pushVert(p1, n1, c, a);
+        this.pushVert(p2, n2, c, a);
+      }
+      addQuad(p0, p1, p2, p3, normal, c, a = 1.0) {
+        this.ensure(60);
+        this.pushVert(p0, normal, c, a);
+        this.pushVert(p1, normal, c, a);
+        this.pushVert(p2, normal, c, a);
+        this.pushVert(p0, normal, c, a);
+        this.pushVert(p2, normal, c, a);
+        this.pushVert(p3, normal, c, a);
+      }
+      // Tapered 3D limb/capsule segment between joints A and B
+      addLimb(a, b, rA, rB, colorA, colorB, sides = 8, alpha = 1.0) {
+        const axis = vSub(b, a);
+        const len = vLen(axis);
+        if (len < 1e-5) return;
+        const dir = vScale(axis, 1 / len);
+        const ref = Math.abs(dir[1]) < 0.92 ? [0, 1, 0] : [1, 0, 0];
+        const u = vNorm(vCross(dir, ref));
+        const v = vCross(dir, u);
+        for (let i = 0; i < sides; i++) {
+          const t0 = (i / sides) * Math.PI * 2;
+          const t1 = ((i + 1) / sides) * Math.PI * 2;
+          const c0 = Math.cos(t0), s0 = Math.sin(t0);
+          const c1 = Math.cos(t1), s1 = Math.sin(t1);
+          const n0 = [u[0] * c0 + v[0] * s0, u[1] * c0 + v[1] * s0, u[2] * c0 + v[2] * s0];
+          const n1 = [u[0] * c1 + v[0] * s1, u[1] * c1 + v[1] * s1, u[2] * c1 + v[2] * s1];
+          const p00 = vAdd(a, vScale(n0, rA));
+          const p01 = vAdd(a, vScale(n1, rA));
+          const p11 = vAdd(b, vScale(n1, rB));
+          const p10 = vAdd(b, vScale(n0, rB));
+          this.ensure(60);
+          this.pushVert(p00, n0, colorA, alpha);
+          this.pushVert(p01, n1, colorA, alpha);
+          this.pushVert(p11, n1, colorB, alpha);
+          this.pushVert(p00, n0, colorA, alpha);
+          this.pushVert(p11, n1, colorB, alpha);
+          this.pushVert(p10, n0, colorB, alpha);
+        }
+      }
+      // Sculpted ellipsoid with local basis [right, up, forward] and optional dorsal-ventral shading
+      addEllipsoid(center, radii, basisR, basisU, basisF, colorTop, colorBot, stacks = 9, slices = 14, alpha = 1.0, stripeFn = null) {
+        for (let i = 0; i < stacks; i++) {
+          const v0 = i / stacks, v1 = (i + 1) / stacks;
+          const phi0 = (v0 - 0.5) * Math.PI, phi1 = (v1 - 0.5) * Math.PI;
+          const cp0 = Math.cos(phi0), sp0 = Math.sin(phi0);
+          const cp1 = Math.cos(phi1), sp1 = Math.sin(phi1);
+          for (let j = 0; j < slices; j++) {
+            const th0 = (j / slices) * Math.PI * 2;
+            const th1 = ((j + 1) / slices) * Math.PI * 2;
+            const evalPt = (cp, sp, th) => {
+              const lx = cp * Math.cos(th), ly = sp, lz = cp * Math.sin(th);
+              const px = lx * radii[0], py = ly * radii[1], pz = lz * radii[2];
+              const worldPos = [
+                center[0] + basisR[0] * px + basisU[0] * py + basisF[0] * pz,
+                center[1] + basisR[1] * px + basisU[1] * py + basisF[1] * pz,
+                center[2] + basisR[2] * px + basisU[2] * py + basisF[2] * pz,
+              ];
+              const nx = lx / (radii[0] || 1), ny = ly / (radii[1] || 1), nz = lz / (radii[2] || 1);
+              const worldN = vNorm([
+                basisR[0] * nx + basisU[0] * ny + basisF[0] * nz,
+                basisR[1] * nx + basisU[1] * ny + basisF[1] * nz,
+                basisR[2] * nx + basisU[2] * ny + basisF[2] * nz,
+              ]);
+              let col = vLerp(colorBot, colorTop, ly * 0.5 + 0.5);
+              if (stripeFn) col = stripeFn(lx, ly, lz, col);
+              return { p: worldPos, n: worldN, c: col };
+            };
+            const a = evalPt(cp0, sp0, th0);
+            const b = evalPt(cp0, sp0, th1);
+            const c = evalPt(cp1, sp1, th1);
+            const d = evalPt(cp1, sp1, th0);
+            this.ensure(60);
+            this.pushVert(a.p, a.n, a.c, alpha);
+            this.pushVert(b.p, b.n, b.c, alpha);
+            this.pushVert(c.p, c.n, c.c, alpha);
+            this.pushVert(a.p, a.n, a.c, alpha);
+            this.pushVert(c.p, c.n, c.c, alpha);
+            this.pushVert(d.p, d.n, d.c, alpha);
+          }
+        }
+      }
+    }
+
+    // Analytical 2-bone 3D Inverse Kinematics for articulated insect femur + tibia
+    function solveTwoBoneIK(hip, target, l1, l2, kneeHintDir) {
+      const diff = vSub(target, hip);
+      const distRaw = vLen(diff);
+      const maxReach = (l1 + l2) * 0.985;
+      const minReach = Math.abs(l1 - l2) + 0.04;
+      const dist = Math.max(minReach, Math.min(maxReach, distRaw));
+      const dir = distRaw > 1e-5 ? vScale(diff, 1 / distRaw) : [0, -1, 0];
+      const clampedTarget = vAdd(hip, vScale(dir, dist));
+
+      const cosA = Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)));
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      let bend = vSub(kneeHintDir, vScale(dir, vDot(kneeHintDir, dir)));
+      if (vLen(bend) < 1e-4) bend = [0, 1, 0];
+      bend = vNorm(bend);
+      const knee = vAdd(hip, vAdd(vScale(dir, l1 * cosA), vScale(bend, l1 * sinA)));
+      return { knee, foot: clampedTarget };
+    }
+
+    // Precompute Rubik's cube 26 exterior cubies matching exact cube.py basis & stickers
+    const cubies = [];
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          if (x === 0 && y === 0 && z === 0) continue;
+          const pos = [x, y, z];
+          const faces = [];
+          basis.forEach(([normal, right, up], f) => {
+            let sticker = -1;
+            if (vDot(pos, normal) === 1) {
+              const row = 1 - vDot(pos, up);
+              const col = 1 + vDot(pos, right);
+              sticker = f * 9 + row * 3 + col;
+            }
+            const quad = (ext, depth) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) =>
+              vAdd(vAdd(vAdd(pos, vScale(normal, depth)), vScale(right, a * ext)), vScale(up, b * ext))
+            );
+            faces.push({
+              normal,
+              bodyQuad: quad(0.478, 0.478),
+              sticker,
+              tileQuad: sticker < 0 ? null : quad(0.415, 0.486),
+            });
+          });
+          cubies.push({ pos, faces });
+        }
+      }
+    }
+
+    // Build Left-Pane GL Programs (Grid Lines + Lit Opaque/Translucent Meshes)
+    let flyPrograms = null;
+    const opaqueMesh = new MeshBuilder(240000);
+    const alphaMesh = new MeshBuilder(64000);
+
+    function initFlyGL() {
+      if (!glFly) return;
+      const lineVS = `
+        attribute vec3 aPos;
+        attribute vec4 aCol;
+        uniform mat4 uMVP;
+        varying vec4 vCol;
+        void main() {
+          vCol = aCol;
+          gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+      `;
+      const lineFS = `
+        precision mediump float;
+        varying vec4 vCol;
+        void main() {
+          gl_FragColor = vec4(vCol.rgb * vCol.a, vCol.a);
+        }
+      `;
+      const meshVS = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec4 aCol;
+        uniform mat4 uMVP;
+        varying vec3 vPos;
+        varying vec3 vNorm;
+        varying vec4 vCol;
+        void main() {
+          vPos = aPos;
+          vNorm = aNorm;
+          vCol = aCol;
+          gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+      `;
+      const meshFS = `
+        precision mediump float;
+        varying vec3 vPos;
+        varying vec3 vNorm;
+        varying vec4 vCol;
+        uniform vec3 uEye;
+        void main() {
+          vec3 N = normalize(vNorm);
+          vec3 V = normalize(uEye - vPos);
+          vec3 L1 = normalize(vec3(0.45, 0.82, 0.55));
+          vec3 L2 = normalize(vec3(-0.65, 0.35, -0.45));
+          float diff1 = max(dot(N, L1), 0.0);
+          float diff2 = max(dot(N, L2), 0.0);
+          vec3 H = normalize(L1 + V);
+          float spec = pow(max(dot(N, H), 0.0), 34.0);
+          float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+          vec3 ambient = vCol.rgb * 0.36;
+          vec3 lit = ambient
+                   + vCol.rgb * (diff1 * 0.68 + diff2 * 0.22)
+                   + vec3(1.0, 0.96, 0.90) * (spec * 0.24)
+                   + vec3(0.32, 0.68, 0.88) * (rim * 0.14);
+          gl_FragColor = vec4(lit * vCol.a, vCol.a);
+        }
+      `;
+
+      const lineProg = createProgram(glFly, lineVS, lineFS);
+      const meshProg = createProgram(glFly, meshVS, meshFS);
+
+      // Finite 3D perspective grid platform matching the viral reference stage
+      const gridVerts = [];
+      const cells = 18, step = 0.40, half = (cells * step) / 2; // [-3.6, +3.6]
+      for (let idx = 0; idx <= cells; idx++) {
+        const g = -half + idx * step;
+        const border = idx === 0 || idx === cells;
+        const major = border || (idx % 3 === 0);
+        const alpha = border ? 0.52 : major ? 0.36 : 0.20;
+        const cr = border ? 0.26 : 0.20;
+        const cg = border ? 0.44 : 0.34;
+        const cb = border ? 0.66 : 0.52;
+        gridVerts.push(g, FLOOR_Y, -half, cr, cg, cb, alpha);
+        gridVerts.push(g, FLOOR_Y, half, cr, cg, cb, alpha);
+        gridVerts.push(-half, FLOOR_Y, g, cr, cg, cb, alpha);
+        gridVerts.push(half, FLOOR_Y, g, cr, cg, cb, alpha);
+      }
+      const gridBuf = glFly.createBuffer();
+      glFly.bindBuffer(glFly.ARRAY_BUFFER, gridBuf);
+      glFly.bufferData(glFly.ARRAY_BUFFER, new Float32Array(gridVerts), glFly.STATIC_DRAW);
+
+      flyPrograms = {
+        lineProg,
+        meshProg,
+        gridBuf,
+        gridCount: gridVerts.length / 7,
+        dynBuf: glFly.createBuffer(),
+      };
+    }
+
+    // Compute 3D Grip Targets on the Rubik's Cube for the Fruit Fly's Tarsi!
+    function computeFlyChoreography(nowSec) {
+      const breathe = Math.sin(nowSec * 3.1) * 0.014;
+      const solvePulse = solveLocked ? Math.sin(nowSec * 11.0) * 0.018 : 0;
+      const R = CUBIE_STEP * 1.5; // 0.375 half-extent of the compact 3x3 cube
+
+      // Default poised hexapod stance: forelegs embracing the Rubik's cube, mid & hind legs spread wide on grid
+      let foreL = [CUBE_CENTER[0] - R * 0.85, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] - R * 0.18];
+      let foreR = [CUBE_CENTER[0] + R * 0.85, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] + R * 0.12];
+      let midL = [-1.24, FLOOR_Y + 0.015, 0.18];
+      let midR = [1.28, FLOOR_Y + 0.015, -0.02];
+      let hindL = [-1.18, FLOOR_Y + 0.015, -1.16];
+      let hindR = [0.96, FLOOR_Y + 0.015, -1.24];
+      let bodyShift = [0, breathe + solvePulse, 0];
+      let headLook = [CUBE_CENTER[0], CUBE_CENTER[1] + 0.10, CUBE_CENTER[2] + 0.12];
+      let wingBuzz = solveLocked ? Math.sin(nowSec * 42.0) * 0.08 : Math.sin(nowSec * 2.4) * 0.014;
+
+      if (nowSec < celebrateUntil) {
+        wingBuzz = Math.sin(nowSec * 52.0) * 0.20;
+        bodyShift[1] += 0.04 * Math.sin(nowSec * 14.0);
+      }
+
+      if (solveLocked && !animation) {
+        const tap = Math.max(0, Math.sin(nowSec * 9.5)) * 0.08;
+        const tapR = Math.max(0, Math.sin(nowSec * 9.5 + Math.PI)) * 0.08;
+        foreL = [CUBE_CENTER[0] - R * 0.82, CUBE_CENTER[1] + R * 0.92 + tap, CUBE_CENTER[2] - 0.06];
+        foreR = [CUBE_CENTER[0] + R * 0.82, CUBE_CENTER[1] + R * 0.92 + tapR, CUBE_CENTER[2] + 0.06];
+        headLook[0] += Math.sin(nowSec * 4.5) * 0.15;
+      }
+
+      // The fruit fly ONLY manipulates the cube when executing a brain-driven solution!
+      // During human manual twists or random scrambles, the fly steps back and watches quietly.
+      if (animation && !episodeUsesBrain) {
+        foreL = [CUBE_CENTER[0] - R * 1.25, FLOOR_Y + 0.02, CUBE_CENTER[2] - R * 0.65];
+        foreR = [CUBE_CENTER[0] + R * 1.25, FLOOR_Y + 0.02, CUBE_CENTER[2] - R * 0.65];
+        return { foreL, foreR, midL, midR, hindL, hindR, bodyShift: [0, breathe, 0], headLook, wingBuzz: 0 };
+      }
+
+      if (animation && episodeUsesBrain) {
+        const p = animation.progress;
+        const isDouble = Math.abs(animation.turns) === 2;
+        const strokeP = isDouble ? (p < 0.5 ? p * 2 : (p - 0.5) * 2) : p;
+        const strokeAngle = (isDouble ? animation.angle * 0.5 : animation.angle) * strokeP;
+        const gripEnv = Math.sin(Math.min(1, strokeP * 1.12) * Math.PI);
+        const liftArc = Math.sin(strokeP * Math.PI) * 0.04;
+        const faceChar = animation.move[0];
+        const rotCubie = localPt => vAdd(CUBE_CENTER, rotateAxis(localPt, animation.axis, strokeAngle));
+
+        if (faceChar === 'U') {
+          const pushL = rotCubie([-R * 0.78, R * 1.02, R * 0.35]);
+          const pushR = rotCubie([R * 0.78, R * 1.02, -R * 0.45]);
+          foreL = vLerp(foreL, pushL, 0.35 + 0.65 * gripEnv);
+          foreR = vLerp(foreR, pushR, 0.35 + 0.65 * gripEnv);
+          bodyShift = [Math.sin(strokeAngle) * 0.05, 0.04 * gripEnv + breathe, 0.06 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, R, 0.06]);
+        } else if (faceChar === 'R') {
+          const pushR = rotCubie([R * 1.03, R * 0.55, R * 0.42]);
+          foreR = vLerp(foreR, pushR, 0.3 + 0.7 * gripEnv);
+          foreL = [CUBE_CENTER[0] - R * 0.72, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] - 0.06];
+          midR = vLerp(midR, rotCubie([R * 1.03, -R * 0.38, -R * 0.32]), 0.65 * gripEnv);
+          bodyShift = [0.07 * gripEnv, 0.03 * gripEnv + breathe, 0.05 * gripEnv];
+          headLook = pushR;
+        } else if (faceChar === 'L') {
+          const pushL = rotCubie([-R * 1.03, R * 0.55, R * 0.42]);
+          foreL = vLerp(foreL, pushL, 0.3 + 0.7 * gripEnv);
+          foreR = [CUBE_CENTER[0] + R * 0.72, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] - 0.06];
+          midL = vLerp(midL, rotCubie([-R * 1.03, -R * 0.38, -R * 0.32]), 0.65 * gripEnv);
+          bodyShift = [-0.07 * gripEnv, 0.03 * gripEnv + breathe, 0.05 * gripEnv];
+          headLook = pushL;
+        } else if (faceChar === 'F') {
+          const pushL = rotCubie([-R * 0.72, R * 0.68, R * 1.03]);
+          const pushR = rotCubie([R * 0.72, R * 0.68, R * 1.03]);
+          foreL = vLerp(foreL, [pushL[0], pushL[1] + liftArc, pushL[2]], 0.3 + 0.7 * gripEnv);
+          foreR = vLerp(foreR, [pushR[0], pushR[1] + liftArc, pushR[2]], 0.3 + 0.7 * gripEnv);
+          bodyShift = [0, 0.06 * gripEnv + breathe, 0.11 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, R * 0.45, R]);
+        } else if (faceChar === 'D') {
+          foreL = [CUBE_CENTER[0] - R * 0.68, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] + 0.04];
+          foreR = [CUBE_CENTER[0] + R * 0.68, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] + 0.04];
+          midL = vLerp(midL, rotCubie([-R * 1.02, -R * 0.68, R * 0.26]), 0.78 * gripEnv);
+          midR = vLerp(midR, rotCubie([R * 1.02, -R * 0.68, -R * 0.32]), 0.78 * gripEnv);
+          bodyShift = [0, -0.03 * gripEnv + breathe, 0.06 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, -R * 0.5, 0.2]);
+        } else if (faceChar === 'B') {
+          const pushL = rotCubie([-R * 0.68, R * 0.35, -R * 1.03]);
+          const pushR = rotCubie([R * 0.68, -R * 0.25, -R * 1.03]);
+          foreL = vLerp(foreL, pushL, 0.35 + 0.65 * gripEnv);
+          foreR = vLerp(foreR, pushR, 0.35 + 0.65 * gripEnv);
+          bodyShift = [0, 0.03 * gripEnv + breathe, -0.04 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, 0.10, -R]);
+        }
+        wingBuzz += Math.sin(strokeP * Math.PI) * 0.04;
+      }
+
+      return { foreL, foreR, midL, midR, hindL, hindR, bodyShift, headLook, wingBuzz };
+    }
+
+    function buildSceneGeometry(nowSec) {
+      opaqueMesh.reset();
+      alphaMesh.reset();
+
+      // 1. Build 3x3 Rubik's Cube + solid inner core so rotating slices never look hollow
+      const bodyDark = [0.09, 0.11, 0.14];
+      const coreR = CUBIE_STEP * 0.92;
+      opaqueMesh.addEllipsoid(CUBE_CENTER, [coreR, coreR, coreR], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.05, 0.06, 0.08], [0.04, 0.05, 0.07], 6, 10);
+      for (const cubie of cubies) {
+        const turning = animation && vDot(cubie.pos, animation.axis) === 1;
+        const xformPos = p => {
+          const scaled = vScale(p, CUBIE_STEP);
+          const rot = turning ? rotateAxis(scaled, animation.axis, animation.angle * animation.progress) : scaled;
+          return vAdd(CUBE_CENTER, rot);
+        };
+        const xformNorm = n => (turning ? rotateAxis(n, animation.axis, animation.angle * animation.progress) : n);
+
+        for (const f of cubie.faces) {
+          const wn = xformNorm(f.normal);
+          const bq = f.bodyQuad.map(xformPos);
+          opaqueMesh.addQuad(bq[0], bq[1], bq[2], bq[3], wn, bodyDark, 1.0);
+          if (f.sticker >= 0) {
+            const tq = f.tileQuad.map(xformPos);
+            opaqueMesh.addQuad(tq[0], tq[1], tq[2], tq[3], wn, stickerHex[state[f.sticker]], 1.0);
+          }
+        }
+      }
+
+      // 2. Build Articulated 3D Drosophila melanogaster (NeuroMechFly-inspired proportions)
+      const pose = computeFlyChoreography(nowSec);
+      const thoraxCenter = vAdd([-0.08, -0.05, -0.38], pose.bodyShift);
+
+      // Thorax angled slightly toward cube (+0.20 yaw, +0.34 pitch)
+      const yawBody = 0.20, pitchBody = 0.34;
+      const cy = Math.cos(yawBody), sy = Math.sin(yawBody);
+      const cp = Math.cos(pitchBody), sp = Math.sin(pitchBody);
+      const bRight = [cy, 0, -sy];
+      const bFwd = [sy * cp, -sp, cy * cp];
+      const bUp = vCross(bFwd, bRight);
+      const thoraxWorld = (rx, uy, fz) => [
+        thoraxCenter[0] + bRight[0] * rx + bUp[0] * uy + bFwd[0] * fz,
+        thoraxCenter[1] + bRight[1] * rx + bUp[1] * uy + bFwd[1] * fz,
+        thoraxCenter[2] + bRight[2] * rx + bUp[2] * uy + bFwd[2] * fz,
+      ];
+
+      const chitinTop = [0.83, 0.64, 0.38];
+      const chitinBot = [0.58, 0.41, 0.22];
+      const chitinDark = [0.22, 0.14, 0.09];
+
+      // Dorsal Mesothorax (scutum) with subtle longitudinal vittae shading
+      opaqueMesh.addEllipsoid(
+        thoraxCenter, [0.36, 0.34, 0.48], bRight, bUp, bFwd,
+        chitinTop, chitinBot, 10, 16, 1.0,
+        (lx, ly) => {
+          if (ly > 0.2 && Math.abs(Math.abs(lx) - 0.36) < 0.11) {
+            return vLerp(chitinTop, chitinDark, 0.22);
+          }
+          return ly > 0 ? vLerp(chitinBot, chitinTop, ly * 0.5 + 0.5) : chitinBot;
+        }
+      );
+      // Scutellum posterior dorsal lobe + Thoracic Macrochaetae (bristles!)
+      opaqueMesh.addEllipsoid(
+        thoraxWorld(0, 0.15, -0.45), [0.21, 0.16, 0.18], bRight, bUp, bFwd,
+        [0.80, 0.61, 0.35], chitinBot, 7, 12
+      );
+      for (const [bx, by, bz, dx, dy, dz] of [
+        [-0.14, 0.32, 0.12, -0.04, 0.14, -0.10],
+        [0.14, 0.32, 0.12, 0.04, 0.14, -0.10],
+        [-0.18, 0.30, -0.12, -0.05, 0.15, -0.12],
+        [0.18, 0.30, -0.12, 0.05, 0.15, -0.12],
+        [-0.10, 0.26, -0.42, -0.03, 0.13, -0.16],
+        [0.10, 0.26, -0.42, 0.03, 0.13, -0.16],
+      ]) {
+        const bStart = thoraxWorld(bx, by, bz);
+        const bEnd = thoraxWorld(bx + dx, by + dy, bz + dz);
+        opaqueMesh.addLimb(bStart, bEnd, 0.008, 0.002, chitinDark, chitinDark, 4);
+      }
+
+      // Segmented Male Abdomen (curved posteriorly with classic Drosophila tergite banding + dark male tip!)
+      const abdBase = thoraxWorld(0, -0.06, -0.50);
+      const aFwd = vNorm(vAdd(bFwd, [0, -0.28, 0]));
+      const aUp = vNorm(vCross(bRight, aFwd));
+      const abdCenter = vAdd(abdBase, vScale(aFwd, -0.50));
+      opaqueMesh.addEllipsoid(
+        abdCenter, [0.38, 0.33, 0.66], bRight, aUp, aFwd,
+        [0.85, 0.66, 0.39], [0.66, 0.49, 0.28], 12, 16, 1.0,
+        (lx, ly, lz, baseCol) => {
+          // lz in [-1, 1]: -1 is posterior male abdominal tip, +1 is anterior petiole
+          if (lz < -0.52 && ly > -0.35) return [0.15, 0.10, 0.07]; // Male melanized A5/A6 tip!
+          if (ly > -0.15) {
+            const band = Math.sin((lz + 0.6) * 14.5);
+            if (band > 0.38) return vLerp(baseCol, [0.18, 0.11, 0.06], 0.78);
+          }
+          return baseCol;
+        }
+      );
+
+      // Head Capsule dynamically oriented toward active cube face
+      const neckPos = thoraxWorld(0, 0.06, 0.48);
+      const headCenter = thoraxWorld(0, 0.05, 0.68);
+      opaqueMesh.addLimb(neckPos, headCenter, 0.14, 0.15, chitinBot, chitinTop, 8);
+
+      const lookDir = vNorm(vSub(pose.headLook, headCenter));
+      const hFwd = vNorm(vLerp(bFwd, lookDir, 0.48));
+      const hRight = vNorm(vCross([0, 1, 0], hFwd));
+      const hUp = vCross(hFwd, hRight);
+      const headWorld = (rx, uy, fz) => [
+        headCenter[0] + hRight[0] * rx + hUp[0] * uy + hFwd[0] * fz,
+        headCenter[1] + hRight[1] * rx + hUp[1] * uy + hFwd[1] * fz,
+        headCenter[2] + hRight[2] * rx + hUp[2] * uy + hFwd[2] * fz,
+      ];
+
+      opaqueMesh.addEllipsoid(
+        headCenter, [0.28, 0.25, 0.23], hRight, hUp, hFwd,
+        [0.86, 0.68, 0.42], [0.66, 0.48, 0.27], 9, 14
+      );
+
+      // Iconic Crimson-Vermilion Compound Eyes (Left & Right)
+      const eyeRedTop = [0.91, 0.16, 0.12];
+      const eyeRedBot = [0.56, 0.06, 0.05];
+      for (const side of [-1, 1]) {
+        const eRight = vNorm(vAdd(vScale(hRight, side * 0.92), vScale(hFwd, 0.38)));
+        const eFwd = vNorm(vCross(eRight, hUp));
+        opaqueMesh.addEllipsoid(
+          headWorld(side * 0.23, 0.03, 0.05),
+          [0.145, 0.215, 0.185],
+          side > 0 ? eRight : vScale(eRight, -1), hUp, eFwd,
+          eyeRedTop, eyeRedBot, 9, 14
+        );
+      }
+
+      // Proboscis / Labellum tucked beneath head (visible just like in the reference video!)
+      const probBase = headWorld(0, -0.18, 0.05);
+      const probMid = headWorld(0, -0.34, 0.14);
+      const probTip = headWorld(0, -0.42, 0.18);
+      const cream = [0.91, 0.82, 0.66];
+      opaqueMesh.addLimb(probBase, probMid, 0.075, 0.058, chitinBot, cream, 7);
+      opaqueMesh.addEllipsoid(probTip, [0.085, 0.065, 0.095], hRight, hUp, hFwd, cream, [0.76, 0.65, 0.49], 6, 10);
+
+      // Antennae + Feathered Aristae
+      const antTwitch = Math.sin(nowSec * 13.0) * 0.018;
+      for (const side of [-1, 1]) {
+        const a0 = headWorld(side * 0.075, 0.05, 0.21);
+        const a1 = headWorld(side * 0.115, -0.02 + antTwitch * side, 0.31);
+        const a2 = headWorld(side * 0.22, 0.04 - antTwitch * side, 0.42);
+        opaqueMesh.addLimb(a0, a1, 0.034, 0.028, chitinTop, chitinBot, 6);
+        opaqueMesh.addLimb(a1, a2, 0.012, 0.005, chitinDark, chitinDark, 5);
+      }
+
+      // 6 Articulated 5-Segment Legs (Coxa -> Femur -> Tibia -> Tarsus + Tarsal Claws)
+      const legSpecs = [
+        {
+          hip: thoraxWorld(-0.18, -0.18, 0.26),
+          foot: pose.foreL, l1: 0.54, l2: 0.60,
+          hint: [-0.65, 0.72, 0.35], rFem: 0.044,
+        },
+        {
+          hip: thoraxWorld(0.18, -0.18, 0.26),
+          foot: pose.foreR, l1: 0.54, l2: 0.60,
+          hint: [0.65, 0.72, 0.35], rFem: 0.044,
+        },
+        {
+          hip: thoraxWorld(-0.22, -0.19, 0.02),
+          foot: pose.midL, l1: 0.76, l2: 0.86,
+          hint: [-0.95, 0.85, 0.08], rFem: 0.048,
+        },
+        {
+          hip: thoraxWorld(0.22, -0.19, 0.02),
+          foot: pose.midR, l1: 0.76, l2: 0.86,
+          hint: [0.95, 0.85, 0.08], rFem: 0.048,
+        },
+        {
+          hip: thoraxWorld(-0.20, -0.19, -0.20),
+          foot: pose.hindL, l1: 0.84, l2: 0.96,
+          hint: [-0.88, 0.92, -0.55], rFem: 0.050,
+        },
+        {
+          hip: thoraxWorld(0.20, -0.19, -0.20),
+          foot: pose.hindR, l1: 0.84, l2: 0.96,
+          hint: [0.88, 0.92, -0.55], rFem: 0.050,
+        },
+      ];
+
+      const legGold = [0.84, 0.65, 0.38];
+      const legAmber = [0.72, 0.51, 0.26];
+      const legTarsus = [0.48, 0.32, 0.16];
+      const jointCol = [0.38, 0.24, 0.12];
+
+      for (const spec of legSpecs) {
+        // Split distal reach into ankle + angled tarsus pad so tarsi rest naturally on cube/grid
+        const ankleTarget = vAdd(spec.foot, [
+          spec.hip[0] < 0 ? -0.05 : 0.05,
+          0.11,
+          -0.04,
+        ]);
+        const ik = solveTwoBoneIK(spec.hip, ankleTarget, spec.l1, spec.l2, spec.hint);
+        const coxaEnd = vLerp(spec.hip, ik.knee, 0.14);
+        opaqueMesh.addLimb(spec.hip, coxaEnd, spec.rFem * 1.15, spec.rFem * 0.95, jointCol, legGold, 7);
+        opaqueMesh.addLimb(coxaEnd, ik.knee, spec.rFem * 0.98, spec.rFem * 0.74, legGold, legAmber, 8);
+        opaqueMesh.addEllipsoid(ik.knee, [spec.rFem * 0.82, spec.rFem * 0.82, spec.rFem * 0.82], [1, 0, 0], [0, 1, 0], [0, 0, 1], jointCol, jointCol, 4, 7);
+        opaqueMesh.addLimb(ik.knee, ik.foot, spec.rFem * 0.68, spec.rFem * 0.38, legAmber, legTarsus, 7);
+        opaqueMesh.addLimb(ik.foot, spec.foot, spec.rFem * 0.38, spec.rFem * 0.20, legTarsus, jointCol, 6);
+      }
+
+      // 3. Translucent Iridescent Wings (drawn in alpha pass with venation!)
+      for (const side of [-1, 1]) {
+        const wingRoot = thoraxWorld(side * 0.22, 0.24, 0.02);
+        const splay = side * (0.31 + pose.wingBuzz * 0.35);
+        const lift = 0.44 + pose.wingBuzz;
+        let wBack = rotateAxis(vScale(bFwd, -1), bUp, splay);
+        wBack = vNorm(vAdd(wBack, vScale(bUp, lift)));
+        const wOut = vNorm(vAdd(vScale(bRight, side * 0.88), vScale(bUp, 0.26 * side * side)));
+        const wNorm = vNorm(vCross(wBack, wOut));
+        const finalNorm = wNorm[1] >= 0 ? wNorm : vScale(wNorm, -1);
+
+        const wingLen = 1.48, wingWid = 0.56;
+        const ringPts = [];
+        const segs = 20;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          // Teardrop Drosophila wing contour: narrow base at t=0, broad distal paddle
+          const u = (1 - Math.cos(a)) * 0.5; // 0 at root -> 1 at wingtip
+          const v = Math.sin(a) * Math.pow(u, 0.45) * (1 - 0.18 * u);
+          const pt = vAdd(
+            wingRoot,
+            vAdd(vScale(wBack, u * wingLen), vScale(wOut, v * wingWid + 0.08 * u))
+          );
+          ringPts.push(pt);
+        }
+        const wingCenter = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * 0.52), vScale(wOut, 0.05)));
+        const membraneCol = [0.85, 0.89, 0.94];
+        for (let i = 0; i < segs; i++) {
+          const p0 = ringPts[i], p1 = ringPts[(i + 1) % segs];
+          alphaMesh.addTri(wingCenter, p0, p1, finalNorm, finalNorm, finalNorm, membraneCol, 0.46);
+        }
+        // Subtle fine Drosophila wing veins (drawn in alpha pass so they blend organically)
+        const veinCol = [0.50, 0.48, 0.46];
+        for (const vOff of [-0.34, -0.10, 0.12, 0.32]) {
+          const vMid = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * 0.50), vScale(wOut, vOff * wingWid * 0.68 + 0.04)));
+          const vTip = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * (0.90 - Math.abs(vOff) * 0.30)), vScale(wOut, vOff * wingWid * 0.80 + 0.06)));
+          alphaMesh.addLimb(wingRoot, vMid, 0.0055, 0.0040, veinCol, veinCol, 4, 0.55);
+          alphaMesh.addLimb(vMid, vTip, 0.0040, 0.0022, veinCol, veinCol, 4, 0.45);
+        }
+      }
+    }
+
+    function renderFlyStage(nowSec) {
+      if (!glFly || !flyPrograms) return;
+      const w = flyCanvas.width, h = flyCanvas.height;
+      if (w < 2 || h < 2) return;
+      glFly.viewport(0, 0, w, h);
+      glFly.clearColor(0, 0, 0, 0);
+      glFly.clear(glFly.COLOR_BUFFER_BIT | glFly.DEPTH_BUFFER_BIT);
+      glFly.enable(glFly.DEPTH_TEST);
+
+      const aspect = w / h;
+      const fitLeft = Math.min(1.0, aspect / 1.05);
+      const dist = (8.55 / fitLeft) / flyZoom;
+      const target = [0.02, -0.72, -0.08];
+      const eye = [
+        target[0] + dist * Math.cos(flyPitch) * Math.sin(flyYaw),
+        target[1] + dist * Math.sin(flyPitch),
+        target[2] + dist * Math.cos(flyPitch) * Math.cos(flyYaw),
+      ];
+      const mvp = mat4Mul(mat4Perspective(0.58, aspect, 0.1, 45.0), mat4LookAt(eye, target, [0, 1, 0]));
+
+      // 1. Draw Perspective Blueprint Grid Floor (premultiplied alpha!)
+      glFly.enable(glFly.BLEND);
+      glFly.blendFunc(glFly.ONE, glFly.ONE_MINUS_SRC_ALPHA);
+      glFly.useProgram(flyPrograms.lineProg);
+      glFly.uniformMatrix4fv(glFly.getUniformLocation(flyPrograms.lineProg, 'uMVP'), false, mvp);
+      glFly.bindBuffer(glFly.ARRAY_BUFFER, flyPrograms.gridBuf);
+      const lPos = glFly.getAttribLocation(flyPrograms.lineProg, 'aPos');
+      const lCol = glFly.getAttribLocation(flyPrograms.lineProg, 'aCol');
+      glFly.enableVertexAttribArray(lPos);
+      glFly.enableVertexAttribArray(lCol);
+      glFly.vertexAttribPointer(lPos, 3, glFly.FLOAT, false, 28, 0);
+      glFly.vertexAttribPointer(lCol, 4, glFly.FLOAT, false, 28, 12);
+      glFly.drawArrays(glFly.LINES, 0, flyPrograms.gridCount);
+      glFly.disableVertexAttribArray(lPos);
+      glFly.disableVertexAttribArray(lCol);
+
+      // 2. Build & Draw Opaque Cube + Fruit Fly Chitin Meshes
+      buildSceneGeometry(nowSec);
+      glFly.useProgram(flyPrograms.meshProg);
+      glFly.uniformMatrix4fv(glFly.getUniformLocation(flyPrograms.meshProg, 'uMVP'), false, mvp);
+      glFly.uniform3fv(glFly.getUniformLocation(flyPrograms.meshProg, 'uEye'), eye);
+
+      const mPos = glFly.getAttribLocation(flyPrograms.meshProg, 'aPos');
+      const mNorm = glFly.getAttribLocation(flyPrograms.meshProg, 'aNorm');
+      const mCol = glFly.getAttribLocation(flyPrograms.meshProg, 'aCol');
+      glFly.enableVertexAttribArray(mPos);
+      glFly.enableVertexAttribArray(mNorm);
+      glFly.enableVertexAttribArray(mCol);
+
+      glFly.disable(glFly.BLEND);
+      glFly.depthMask(true);
+      glFly.bindBuffer(glFly.ARRAY_BUFFER, flyPrograms.dynBuf);
+      glFly.bufferData(glFly.ARRAY_BUFFER, opaqueMesh.data.subarray(0, opaqueMesh.offset), glFly.STREAM_DRAW);
+      glFly.vertexAttribPointer(mPos, 3, glFly.FLOAT, false, 40, 0);
+      glFly.vertexAttribPointer(mNorm, 3, glFly.FLOAT, false, 40, 12);
+      glFly.vertexAttribPointer(mCol, 4, glFly.FLOAT, false, 40, 24);
+      glFly.drawArrays(glFly.TRIANGLES, 0, opaqueMesh.offset / 10);
+
+      // 3. Translucent Iridescent Wings (premultiplied alpha)
+      if (alphaMesh.offset > 0) {
+        glFly.enable(glFly.BLEND);
+        glFly.blendFunc(glFly.ONE, glFly.ONE_MINUS_SRC_ALPHA);
+        glFly.depthMask(false);
+        glFly.bufferData(glFly.ARRAY_BUFFER, alphaMesh.data.subarray(0, alphaMesh.offset), glFly.STREAM_DRAW);
+        glFly.vertexAttribPointer(mPos, 3, glFly.FLOAT, false, 40, 0);
+        glFly.vertexAttribPointer(mNorm, 3, glFly.FLOAT, false, 40, 12);
+        glFly.vertexAttribPointer(mCol, 4, glFly.FLOAT, false, 40, 24);
+        glFly.drawArrays(glFly.TRIANGLES, 0, alphaMesh.offset / 10);
+        glFly.depthMask(true);
+      }
+
+      glFly.disableVertexAttribArray(mPos);
+      glFly.disableVertexAttribArray(mNorm);
+      glFly.disableVertexAttribArray(mCol);
+    }
+
+    // =========================================================================
+    // RIGHT PANE: 3D MALECNS CONNECTOME SOMA ATLAS + REAL-TIME FIRING SPARKS
+    // =========================================================================
+    const brainCanvas = $('brain-canvas');
+    const glBrain = brainCanvas.getContext('webgl', { antialias: true, alpha: false });
+    let brainYaw = 0.0, brainPitch = 0.04, brainZoom = 1.0, brainAutoOrbit = false, brainDragging = false;
+    let brainPanX = 0.0, brainPanY = 0.0;
+    let brainGL = null;
+
+    // Group palette faithfully reproducing the cyan optic lobes + amber/cyan central brain + VNC
+    const BG_PALETTE = [
+      [0.18, 0.68, 0.88], // 0: Optic Lobe cyan-blue
+      [0.64, 0.62, 0.36], // 1: Optic Lobe inner warm olive-gold
+      [0.42, 0.86, 0.96], // 2: Visual Projection bright ice-cyan
+      [0.86, 0.56, 0.24], // 3: Central Brain dorsal amber-gold
+      [0.24, 0.52, 0.88], // 4: Central Brain sapphire-blue
+      [0.92, 0.62, 0.28], // 5: Descending / Premotor warm orange
+      [0.22, 0.74, 0.86], // 6: VNC turquoise-cyan
+      [0.78, 0.50, 0.42], // 7: VNC motor warm coral-amber
+    ];
+
+    function initBrainGL() {
+      if (!glBrain) return;
+      const bgVS = `
+        attribute vec3 aPos;
+        attribute vec3 aCol;
+        attribute float aPhase;
+        uniform mat4 uMVP;
+        uniform float uTime;
+        uniform float uDpr;
+        uniform float uBoost;
+        varying vec3 vCol;
+        varying float vAlpha;
+        void main() {
+          vec4 clip = uMVP * vec4(aPos, 1.0);
+          gl_Position = clip;
+          float depthShade = 0.62 + 0.48 * clamp(aPos.z + 0.55, 0.0, 1.0);
+          vCol = aCol * depthShade;
+          // Auto-compensate brightness with camera distance: velvety when zoomed out, bright & crisp when zoomed in!
+          float zoomGain = clamp(3.4 / max(clip.w, 0.55), 0.52, 2.45);
+          vAlpha = 0.145 * uBoost * zoomGain;
+          gl_PointSize = clamp((5.0 / max(clip.w, 1.0)) * uDpr, 1.45 * uDpr, 3.4 * uDpr);
+        }
+      `;
+      const bgFS = `
+        precision mediump float;
+        varying vec3 vCol;
+        varying float vAlpha;
+        void main() {
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.0) discard;
+          // Sharp crystalline soma profile instead of blurry wide Gaussian smudge
+          float edge = smoothstep(1.0, 0.28, r2);
+          float core = smoothstep(0.45, 0.0, r2) * 0.45;
+          gl_FragColor = vec4(vCol * (1.0 + core), vAlpha * edge);
+        }
+      `;
+
+      const nodeVS = `
+        attribute vec3 aPos;
+        attribute float aGlow;
+        attribute float aSign;
+        attribute float aRole;
+        uniform mat4 uMVP;
+        uniform float uDpr;
+        uniform float uTime;
+        varying vec3 vCol;
+        varying float vAlpha;
+        varying float vHot;
+        void main() {
+          vec4 clip = uMVP * vec4(aPos, 1.0);
+          gl_Position = clip;
+          float g = clamp(aGlow, 0.0, 1.6);
+          vHot = g;
+          vec3 restCol = aSign > 0.0 ? vec3(0.32, 0.72, 0.92) : vec3(0.72, 0.42, 0.78);
+          vec3 fireCol = aSign > 0.0 ? vec3(0.48, 0.98, 1.0) : vec3(1.0, 0.38, 0.72);
+          if (aRole > 1.5) {
+            fireCol = vec3(1.0, 0.92, 0.35);
+          } else if (aRole > 0.5) {
+            fireCol = vec3(0.68, 0.99, 1.0);
+          }
+          vec3 hotCol = mix(fireCol, vec3(1.0, 1.0, 0.98), clamp((g - 0.45) * 0.9, 0.0, 0.88));
+          vCol = mix(restCol, hotCol, clamp(g * 1.45, 0.0, 1.0));
+          vAlpha = g < 0.02 ? 0.0 : clamp(g * 0.95, 0.0, 1.0);
+          float baseSize = 1.4 + pow(clamp(g, 0.0, 1.4), 0.8) * 9.5;
+          gl_PointSize = clamp((baseSize / max(clip.w, 1.0)) * 2.2 * uDpr, 1.0, 22.0 * uDpr);
+        }
+      `;
+      const nodeFS = `
+        precision mediump float;
+        varying vec3 vCol;
+        varying float vAlpha;
+        varying float vHot;
+        void main() {
+          if (vAlpha <= 0.005) discard;
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.0) discard;
+          // Crisp cell body core + clean bioluminescent corona
+          float halo = exp(-r2 * 4.2) * 0.65;
+          float somaCore = smoothstep(0.24, 0.04, r2) * clamp(vHot, 0.0, 1.3);
+          vec3 rgb = vCol * halo + vec3(1.0, 0.99, 0.97) * somaCore;
+          gl_FragColor = vec4(rgb, clamp(vAlpha * (halo + somaCore), 0.0, 1.0));
+        }
+      `;
+
+      const synVS = `
+        attribute vec3 aPos;
+        attribute vec4 aCol;
+        uniform mat4 uMVP;
+        varying vec4 vCol;
+        void main() {
+          vCol = aCol;
+          gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+      `;
+      const synFS = `
+        precision mediump float;
+        varying vec4 vCol;
+        void main() {
+          gl_FragColor = vCol;
+        }
+      `;
+
+      brainGL = {
+        bgProg: createProgram(glBrain, bgVS, bgFS),
+        nodeProg: createProgram(glBrain, nodeVS, nodeFS),
+        synProg: createProgram(glBrain, synVS, synFS),
+        bgBuf: glBrain.createBuffer(),
+        bgCount: 0,
+        nodeStaticBuf: glBrain.createBuffer(),
+        nodeGlowBuf: glBrain.createBuffer(),
+        nodeCount: 0,
+        synBuf: glBrain.createBuffer(),
+        nodePosFloat: null,
+        nodeSigns: null,
+      };
+    }
+
+    function uploadAnatomyBuffers(anat) {
+      anatomy = anat;
+      if (!brainGL || !glBrain) return;
+      const scale = Number(anat.coord_scale) || 30000;
+      const bgXyz = decodeInt16(anat.bg_xyz_b64);
+      const bgGroup = decodeBase64Bytes(anat.bg_group_b64);
+      const bgCount = Math.min(anat.background_count || 0, Math.floor(bgXyz.length / 3), bgGroup.length);
+
+      // Pack [x, y, z, r, g, b, phase]
+      const bgInterleaved = new Float32Array(bgCount * 7);
+      for (let i = 0; i < bgCount; i++) {
+        const x = bgXyz[i * 3] / scale;
+        const y = bgXyz[i * 3 + 1] / scale;
+        const z = bgXyz[i * 3 + 2] / scale;
+        const g = bgGroup[i] & 7;
+        const base = BG_PALETTE[g];
+        // Subtle spatial gradient matching organic soma density coloring
+        const jitter = 0.86 + 0.28 * (((i * 2654435761) >>> 24) / 255);
+        const o = i * 7;
+        bgInterleaved[o] = x;
+        bgInterleaved[o + 1] = y;
+        bgInterleaved[o + 2] = z;
+        bgInterleaved[o + 3] = Math.min(1, base[0] * jitter);
+        bgInterleaved[o + 4] = Math.min(1, base[1] * jitter);
+        bgInterleaved[o + 5] = Math.min(1, base[2] * jitter);
+        bgInterleaved[o + 6] = (i % 628) * 0.01;
+      }
+      glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.bgBuf);
+      glBrain.bufferData(glBrain.ARRAY_BUFFER, bgInterleaved, glBrain.STATIC_DRAW);
+      brainGL.bgCount = bgCount;
+
+      // Upload active model neurons [x, y, z, sign, role]
+      const nXyz = decodeInt16(anat.node_xyz_b64);
+      const nSigns = decodeInt8(anat.node_signs_b64);
+      const nRoles = decodeBase64Bytes(anat.node_roles_b64);
+      const nCount = Math.min(anat.node_count || 0, Math.floor(nXyz.length / 3));
+
+      const nodeStatic = new Float32Array(nCount * 5);
+      const nodePos = new Float32Array(nCount * 3);
+      for (let i = 0; i < nCount; i++) {
+        const x = nXyz[i * 3] / scale;
+        const y = nXyz[i * 3 + 1] / scale;
+        const z = nXyz[i * 3 + 2] / scale;
+        nodePos[i * 3] = x; nodePos[i * 3 + 1] = y; nodePos[i * 3 + 2] = z;
+        const o = i * 5;
+        nodeStatic[o] = x;
+        nodeStatic[o + 1] = y;
+        nodeStatic[o + 2] = z;
+        nodeStatic[o + 3] = (nSigns[i] ?? 1) >= 0 ? 1.0 : -1.0;
+        nodeStatic[o + 4] = nRoles[i] ?? 0;
+      }
+      glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.nodeStaticBuf);
+      glBrain.bufferData(glBrain.ARRAY_BUFFER, nodeStatic, glBrain.STATIC_DRAW);
+
+      brainGL.nodeCount = nCount;
+      brainGL.nodePosFloat = nodePos;
+      brainGL.nodeSigns = nSigns;
+      neuronGlow = new Float32Array(nCount);
+      neuronTarget = new Float32Array(nCount);
+      glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.nodeGlowBuf);
+      glBrain.bufferData(glBrain.ARRAY_BUFFER, neuronGlow, glBrain.DYNAMIC_DRAW);
+    }
+
+    function clearNeuralDisplay() {
+      currentTrace = null;
+      activeStepSlot = -1;
+      activeWaveSlot = -1;
+      activeSynapses = [];
+      liveSearchQueue = [];
+      if (neuronTarget.length) neuronTarget.fill(0);
+    }
+
+    function applyLiveSearchSpikes(live) {
+      if (!live || !neuronGlow.length) return;
+      if (Number.isInteger(live.seq) && live.seq === lastLiveSeq) return;
+      lastLiveSeq = live.seq ?? -1;
+      if (Array.isArray(live.frames) && live.frames.length) {
+        // Keep queue compact so it stays tightly synced to real-time GPU search
+        if (liveSearchQueue.length > 6) liveSearchQueue.length = 2;
+        for (const f of live.frames) liveSearchQueue.push(f);
+      }
+      if (Array.isArray(live.synapses)) {
+        activeSynapses = live.synapses;
+      }
+    }
+
+    function applyTraceData(rawTrace) {
+      if (!rawTrace || !rawTrace.steps) {
+        clearNeuralDisplay();
+        return;
+      }
+      currentTrace = {
+        steps: rawTrace.steps,
+        wavesPerStep: rawTrace.waves_per_step,
+        topK: rawTrace.top_k,
+        values: rawTrace.values || [],
+        activeCounts: rawTrace.active_counts || [],
+        idxArr: decodeUint16(rawTrace.waves_idx_b64),
+        ampArr: decodeBase64Bytes(rawTrace.waves_amp_b64),
+        synapses: rawTrace.synapses || [],
+      };
+      activeStepSlot = -1;
+      activeWaveSlot = -1;
+    }
+
+    function triggerStepWave(stepIdx, waveIdx, intensityScale = 1.0) {
+      if (!currentTrace || !neuronGlow.length) return;
+      const s = Math.max(0, Math.min(currentTrace.steps - 1, stepIdx));
+      const w = Math.max(0, Math.min(currentTrace.wavesPerStep - 1, waveIdx));
+      if (s === activeStepSlot && w === activeWaveSlot) return;
+      activeStepSlot = s;
+      activeWaveSlot = w;
+
+      const k = currentTrace.topK;
+      const base = (s * currentTrace.wavesPerStep + w) * k;
+      neuronTarget.fill(0);
+      for (let i = 0; i < k; i++) {
+        const node = currentTrace.idxArr[base + i];
+        const amp = (currentTrace.ampArr[base + i] / 255.0) * intensityScale;
+        if (node < neuronGlow.length) {
+          neuronTarget[node] = amp;
+          if (amp > neuronGlow[node]) neuronGlow[node] = amp * 1.12;
+        }
+      }
+      activeSynapses = currentTrace.synapses[s] || [];
+    }
+
+    function stepNeuralDynamics(dt) {
+      if (!neuronGlow.length) return;
+
+      if (animation && episodeUsesBrain && currentTrace) {
+        const targetStep = animation.mode === 'forward'
+          ? Math.min(cursor + 1, currentTrace.steps - 1)
+          : Math.max(0, cursor - 1);
+        const wFloat = animation.progress * currentTrace.wavesPerStep;
+        const wIdx = Math.min(currentTrace.wavesPerStep - 1, Math.floor(wFloat));
+        triggerStepWave(targetStep, wIdx, 1.25);
+        // Fast crisp decay between internal waves so spikes genuinely flash instead of staying flat!
+        const waveDecay = Math.exp(-dt * 8.5);
+        for (let i = 0; i < neuronGlow.length; i++) {
+          neuronGlow[i] = Math.max(neuronTarget[i] * 0.22, neuronGlow[i] * waveDecay);
+        }
+      } else if (solveLocked || liveSearchQueue.length > 0) {
+        liveFrameTimer -= dt;
+        if (liveFrameTimer <= 0 && liveSearchQueue.length > 0) {
+          liveFrameTimer = 0.042; // ~24 Hz crisp propagation across the 4 real frontier waves
+          const frame = liveSearchQueue.shift();
+          neuronTarget.fill(0);
+          const idx = frame.indices || [];
+          const amps = frame.amps || [];
+          const len = Math.min(idx.length, amps.length);
+          for (let i = 0; i < len; i++) {
+            const node = idx[i];
+            if (node >= 0 && node < neuronGlow.length) {
+              const a = (amps[i] / 255.0) * 1.32;
+              neuronTarget[node] = a;
+              neuronGlow[node] = Math.max(neuronGlow[node], a);
+            }
+          }
+        }
+        // Sharp exponential decay (no high floor!) creates vivid twinkling spike flashes during search!
+        const searchDecay = Math.exp(-dt * 11.0);
+        for (let i = 0; i < neuronGlow.length; i++) {
+          neuronGlow[i] *= searchDecay;
+          if (neuronGlow[i] < 0.005) neuronGlow[i] = 0;
+        }
+      } else {
+        neuronTarget.fill(0);
+        const restDecay = Math.exp(-dt * 6.5);
+        let anyLit = false;
+        for (let i = 0; i < neuronGlow.length; i++) {
+          const next = neuronGlow[i] * restDecay;
+          neuronGlow[i] = next < 0.004 ? 0 : next;
+          if (neuronGlow[i] > 0.02) anyLit = true;
+        }
+        if (!anyLit && activeSynapses.length) {
+          activeSynapses = [];
+        }
+      }
+    }
+
+    function renderBrainStage(nowSec) {
+      if (!glBrain || !brainGL || !brainGL.bgCount) return;
+      const w = brainCanvas.width, h = brainCanvas.height;
+      if (w < 2 || h < 2) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+      glBrain.viewport(0, 0, w, h);
+      glBrain.clearColor(0.018, 0.027, 0.049, 1.0);
+      glBrain.clear(glBrain.COLOR_BUFFER_BIT);
+      glBrain.disable(glBrain.DEPTH_TEST);
+      glBrain.enable(glBrain.BLEND);
+      glBrain.blendFunc(glBrain.SRC_ALPHA, glBrain.ONE); // Opaque alpha:false framebuffer + pure additive bioluminescence!
+
+      const aspect = w / h;
+      const fitRight = Math.min(1.0, aspect / 1.06);
+      const dist = (3.42 / fitRight) / brainZoom;
+      const zoomFocusY = 0.22 * Math.min(1.0, Math.max(0.0, (brainZoom - 1.0) * 0.75));
+      const target = [brainPanX, -0.02 + zoomFocusY + brainPanY, 0.0];
+      const eye = [
+        dist * Math.cos(brainPitch) * Math.sin(brainYaw),
+        target[1] + dist * Math.sin(brainPitch),
+        dist * Math.cos(brainPitch) * Math.cos(brainYaw),
+      ];
+      const mvp = mat4Mul(mat4Perspective(0.66, aspect, 0.1, 25.0), mat4LookAt(eye, target, [0, 1, 0]));
+
+      // 1. Render 34,000 MaleCNS Background Soma Cloud
+      glBrain.useProgram(brainGL.bgProg);
+      glBrain.uniformMatrix4fv(glBrain.getUniformLocation(brainGL.bgProg, 'uMVP'), false, mvp);
+      glBrain.uniform1f(glBrain.getUniformLocation(brainGL.bgProg, 'uTime'), nowSec);
+      glBrain.uniform1f(glBrain.getUniformLocation(brainGL.bgProg, 'uDpr'), dpr);
+      glBrain.uniform1f(glBrain.getUniformLocation(brainGL.bgProg, 'uBoost'), animation || solveLocked ? 0.92 : 1.08);
+
+      glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.bgBuf);
+      const bPos = glBrain.getAttribLocation(brainGL.bgProg, 'aPos');
+      const bCol = glBrain.getAttribLocation(brainGL.bgProg, 'aCol');
+      const bPhase = glBrain.getAttribLocation(brainGL.bgProg, 'aPhase');
+      glBrain.enableVertexAttribArray(bPos);
+      glBrain.enableVertexAttribArray(bCol);
+      glBrain.enableVertexAttribArray(bPhase);
+      glBrain.vertexAttribPointer(bPos, 3, glBrain.FLOAT, false, 28, 0);
+      glBrain.vertexAttribPointer(bCol, 3, glBrain.FLOAT, false, 28, 12);
+      glBrain.vertexAttribPointer(bPhase, 1, glBrain.FLOAT, false, 28, 24);
+      glBrain.drawArrays(glBrain.POINTS, 0, brainGL.bgCount);
+      glBrain.disableVertexAttribArray(bPos);
+      glBrain.disableVertexAttribArray(bCol);
+      glBrain.disableVertexAttribArray(bPhase);
+
+      // 2. Render Active Synaptic Axonal Filaments (Real Pre -> Post MaleCNS Connections)
+      if (activeSynapses.length && brainGL.nodePosFloat) {
+        const posArr = brainGL.nodePosFloat;
+        const signs = brainGL.nodeSigns;
+        const synVerts = new Float32Array(activeSynapses.length * 14);
+        let ptr = 0;
+        const pulse = animation ? 0.55 + 0.45 * Math.sin(animation.progress * Math.PI) : 0.24 + 0.08 * Math.sin(nowSec * 3.0);
+        for (let i = 0; i < activeSynapses.length; i++) {
+          const [src, dst, strength] = activeSynapses[i];
+          if (src * 3 + 2 >= posArr.length || dst * 3 + 2 >= posArr.length) continue;
+          const alpha = (strength / 255) * 0.34 * pulse;
+          const isExc = (signs?.[src] ?? 1) >= 0;
+          const cr = isExc ? 0.35 : 0.96;
+          const cg = isExc ? 0.92 : 0.36;
+          const cb = isExc ? 1.00 : 0.68;
+          synVerts[ptr++] = posArr[src * 3];
+          synVerts[ptr++] = posArr[src * 3 + 1];
+          synVerts[ptr++] = posArr[src * 3 + 2];
+          synVerts[ptr++] = cr; synVerts[ptr++] = cg; synVerts[ptr++] = cb; synVerts[ptr++] = alpha * 0.45;
+          synVerts[ptr++] = posArr[dst * 3];
+          synVerts[ptr++] = posArr[dst * 3 + 1];
+          synVerts[ptr++] = posArr[dst * 3 + 2];
+          synVerts[ptr++] = cr; synVerts[ptr++] = cg; synVerts[ptr++] = cb; synVerts[ptr++] = alpha;
+        }
+        if (ptr > 0) {
+          glBrain.useProgram(brainGL.synProg);
+          glBrain.uniformMatrix4fv(glBrain.getUniformLocation(brainGL.synProg, 'uMVP'), false, mvp);
+          glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.synBuf);
+          glBrain.bufferData(glBrain.ARRAY_BUFFER, synVerts.subarray(0, ptr), glBrain.STREAM_DRAW);
+          const sPos = glBrain.getAttribLocation(brainGL.synProg, 'aPos');
+          const sCol = glBrain.getAttribLocation(brainGL.synProg, 'aCol');
+          glBrain.enableVertexAttribArray(sPos);
+          glBrain.enableVertexAttribArray(sCol);
+          glBrain.vertexAttribPointer(sPos, 3, glBrain.FLOAT, false, 28, 0);
+          glBrain.vertexAttribPointer(sCol, 4, glBrain.FLOAT, false, 28, 12);
+          glBrain.drawArrays(glBrain.LINES, 0, ptr / 7);
+          glBrain.disableVertexAttribArray(sPos);
+          glBrain.disableVertexAttribArray(sCol);
+        }
+      }
+
+      // 3. Render 4,096 Real Model Neurons with Phasic Sparking Bloom
+      if (brainGL.nodeCount > 0) {
+        glBrain.useProgram(brainGL.nodeProg);
+        glBrain.uniformMatrix4fv(glBrain.getUniformLocation(brainGL.nodeProg, 'uMVP'), false, mvp);
+        glBrain.uniform1f(glBrain.getUniformLocation(brainGL.nodeProg, 'uDpr'), dpr);
+        glBrain.uniform1f(glBrain.getUniformLocation(brainGL.nodeProg, 'uTime'), nowSec);
+
+        const nPos = glBrain.getAttribLocation(brainGL.nodeProg, 'aPos');
+        const nSign = glBrain.getAttribLocation(brainGL.nodeProg, 'aSign');
+        const nRole = glBrain.getAttribLocation(brainGL.nodeProg, 'aRole');
+        const nGlow = glBrain.getAttribLocation(brainGL.nodeProg, 'aGlow');
+
+        glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.nodeStaticBuf);
+        glBrain.enableVertexAttribArray(nPos);
+        glBrain.enableVertexAttribArray(nSign);
+        glBrain.enableVertexAttribArray(nRole);
+        glBrain.vertexAttribPointer(nPos, 3, glBrain.FLOAT, false, 20, 0);
+        glBrain.vertexAttribPointer(nSign, 1, glBrain.FLOAT, false, 20, 12);
+        glBrain.vertexAttribPointer(nRole, 1, glBrain.FLOAT, false, 20, 16);
+
+        glBrain.bindBuffer(glBrain.ARRAY_BUFFER, brainGL.nodeGlowBuf);
+        glBrain.bufferSubData(glBrain.ARRAY_BUFFER, 0, neuronGlow);
+        glBrain.enableVertexAttribArray(nGlow);
+        glBrain.vertexAttribPointer(nGlow, 1, glBrain.FLOAT, false, 0, 0);
+
+        glBrain.drawArrays(glBrain.POINTS, 0, brainGL.nodeCount);
+
+        glBrain.disableVertexAttribArray(nPos);
+        glBrain.disableVertexAttribArray(nSign);
+        glBrain.disableVertexAttribArray(nRole);
+        glBrain.disableVertexAttribArray(nGlow);
+      }
+    }
+
+    // ===================== Service API & Neural Trace Fetching =====================
+    async function requestJson(path, options = {}, timeoutMs = 12000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(path, { ...options, signal: controller.signal, cache: 'no-store' });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(String(payload.error ?? payload.message ?? `HTTP ${res.status}`));
+        return payload;
+      } catch (err) {
+        if (err.name === 'AbortError') throw new Error('本地服务响应超时');
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function fetchNeuralTrace(scram, mvs) {
+      if (boot.service !== true) return;
+      const gen = ++traceGeneration;
+      try {
+        const trimmedMoves = mvs.slice(0, 96);
+        const trace = await requestJson('/api/trace', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scramble: scram, moves: trimmedMoves }),
+        });
+        if (gen !== traceGeneration) return;
+        applyTraceData(trace);
+      } catch {
+        // Non-fatal if server busy
+      }
+    }
+
+    async function refreshService() {
+      if (boot.service !== true) {
+        if (boot.anatomy) uploadAnatomyBuffers(boot.anatomy);
+        if (boot.neuralTrace) applyTraceData(boot.neuralTrace);
+        updateUI();
+        return;
+      }
+      try {
+        const [status, anat] = await Promise.all([
+          requestJson('/api/status'),
+          anatomy ? Promise.resolve(anatomy) : requestJson('/api/anatomy'),
+        ]);
+        if (!anatomy && anat) uploadAnatomyBuffers(anat);
+        serviceStatus = status;
+        if (episodeUsesBrain && sequence.length) {
+          void fetchNeuralTrace(scrambleMoves, sequence);
+        } else {
+          clearNeuralDisplay();
+        }
+        updateUI();
+      } catch (err) {
+        serviceStatus = null;
+        setStatus('服务未连接', 'error');
+        syncControls();
+      }
+    }
+
+    // ===================== Playback, Controls & Online Solver =====================
+    function completePlay(reason) {
+      for (const resolve of playWaiters.splice(0)) resolve({ reason, state: state.slice(), cursor });
+    }
+    function haltAnimation() {
+      playing = false;
+      animation = null;
+      completePlay('paused');
+    }
+    function stop() {
+      playing = false;
+      if (!animation) completePlay('paused');
+      syncControls();
+    }
+    function getEpisode() {
+      return {
+        format: 'malecns-cube-episode-v1',
+        scramble: scrambleMoves.slice(),
+        moves: sequence.slice(),
+        metadata: JSON.parse(JSON.stringify(metadata)),
+      };
+    }
+    function getAppliedMoves() {
+      return [...scrambleMoves, ...sequence.slice(0, cursor)];
+    }
+
+    function syncControls() {
+      const solved = state.every((c, i) => c === boot.solved[i]);
+      $('scramble-length').disabled = solveLocked;
+      $('scramble').disabled = solveLocked;
+      $('solve').hidden = solveLocked || boot.service !== true;
+      $('solve').disabled = !serviceStatus?.ready || solveLocked || solved;
+      $('cancel-solve').hidden = !solveLocked;
+      $('cancel-solve').disabled = cancelRequested;
+
+      const hasReplay = sequence.length > 0 && !solveLocked;
+      $('playback-group').hidden = !hasReplay;
+      $('play').disabled = solveLocked || (!sequence.length && !playing);
+      $('play').textContent = playing ? '⏸' : '▶';
+      $('replay').disabled = solveLocked || !sequence.length;
+      $('reset').hidden = solveLocked || (solved && !scrambleMoves.length && !sequence.length);
+    }
+
+    function updateUI() {
+      const solved = state.every((c, i) => c === boot.solved[i]);
+      if (!solveLocked) {
+        if (playing || animation) {
+          setStatus(`复原中 ${Math.min(cursor + 1, sequence.length)} / ${sequence.length}`, 'active');
+        } else if (solved) {
+          setStatus(sequence.length ? `已复原 (${sequence.length} 步)` : '已复原');
+        } else if (scrambleMoves.length && !sequence.length) {
+          setStatus(`已打乱 ${scrambleMoves.length} 步`);
+        } else {
+          setStatus(`未复原 (${cursor}/${sequence.length})`);
+        }
+      }
+      syncControls();
+    }
+
+    function beginMove(move, mode = 'forward') {
+      if (animation || solveLocked) return;
+      const face = boot.faces.indexOf(move[0]);
+      const turns = move.endsWith('2') ? 2 : move.endsWith("'") ? -1 : 1;
+      const speed = SPEED_STEPS[speedIndex];
+      animation = {
+        move, mode, turns,
+        axis: basis[face][0],
+        angle: -Math.PI / 2 * turns,
+        start: null,
+        progress: 0,
+        duration: (420 / speed) * (Math.abs(turns) === 2 ? 1.32 : 1),
+      };
+      updateUI();
+    }
+
+    function stepForward() {
+      if (!animation && !solveLocked && cursor < sequence.length) {
+        beginMove(sequence[cursor], 'forward');
+      }
+    }
+
+    function isBrainDrivenMetadata(meta) {
+      if (!meta || typeof meta !== 'object') return false;
+      const src = String(meta.source ?? '');
+      return Boolean(meta.search) || (src !== '' && src !== 'manual/demo');
+    }
+
+    function loadEpisode(episode, preserveSolver = false) {
+      if (solveLocked) throw new Error('求解进行中');
+      if (!episode || typeof episode !== 'object' || Array.isArray(episode)) {
+        throw new Error('无效回放数据');
+      }
+      const nextScramble = parse(episode.scramble ?? []);
+      const nextMoves = parse(episode.moves ?? []);
+      if (!preserveSolver && boot.service === true) ++solveGeneration;
+      haltAnimation();
+      scrambleMoves = nextScramble;
+      sequence = nextMoves;
+      origin = applyMany(boot.solved, scrambleMoves);
+      state = origin.slice();
+      cursor = 0;
+      lastMove = null;
+      metadata = JSON.parse(JSON.stringify(episode.metadata ?? { source: 'manual/demo', label: '手动动作演示' }));
+      episodeUsesBrain = isBrainDrivenMetadata(metadata);
+      if (episodeUsesBrain) {
+        if (boot.service === true) void fetchNeuralTrace(scrambleMoves, sequence);
+      } else {
+        clearNeuralDisplay();
+      }
+      updateUI();
+    }
+
+    function play(moves) {
+      if (solveLocked) throw new Error('求解进行中');
+      if (moves !== undefined) {
+        loadEpisode({
+          scramble: getAppliedMoves(),
+          moves: parse(moves),
+          metadata: { source: 'manual/demo', label: '外部动作回放' },
+        });
+      }
+      if (!sequence.length) return Promise.resolve({ reason: 'empty', state: state.slice(), cursor });
+      if (cursor === sequence.length) {
+        state = origin.slice();
+        cursor = 0;
+      }
+      playing = true;
+      const p = new Promise(resolve => playWaiters.push(resolve));
+      stepForward();
+      syncControls();
+      return p;
+    }
+
+    function manualMove(move) {
+      if (solveLocked) return;
+      haltAnimation();
+      const nextHist = [...getAppliedMoves(), move];
+      scrambleMoves = nextHist;
+      sequence = [];
+      origin = applyMany(boot.solved, scrambleMoves);
+      state = origin.slice();
+      cursor = 0;
+      lastMove = move;
+      metadata = { source: 'manual/demo', label: '手动打乱' };
+      episodeUsesBrain = false;
+      clearNeuralDisplay();
+      updateUI();
+    }
+
+    function finishAnimation(nowSec) {
+      const { move, mode } = animation;
+      state = apply(state, move);
+      cursor += mode === 'forward' ? 1 : -1;
+      lastMove = move;
+      animation = null;
+      const isSolvedNow = state.every((v, i) => v === boot.solved[i]);
+      if (isSolvedNow && cursor > 0 && mode === 'forward') {
+        celebrateUntil = nowSec + 0.8;
+      }
+      if (playing) {
+        if (cursor < sequence.length) {
+          stepForward();
+        } else {
+          playing = false;
+          completePlay('finished');
+          updateUI();
+        }
+      } else {
+        completePlay('paused');
+        updateUI();
+      }
+    }
+
+    async function solveCurrent() {
+      if (boot.service !== true || solveLocked) return;
+      if (!serviceStatus?.ready) {
+        setStatus('服务未就绪', 'error');
+        return;
+      }
+      const budget = serviceStatus.default_budget ?? {};
+      const maxSeconds = Number.isFinite(budget.max_seconds) ? budget.max_seconds : 60;
+      const maxExpansions = Number.isInteger(budget.max_expansions) ? budget.max_expansions : 200000;
+      const heuristicWeight = Number.isFinite(budget.heuristic_weight) ? budget.heuristic_weight : 15;
+
+      const gen = ++solveGeneration;
+      haltAnimation();
+      lastLiveSeq = -1;
+      liveSearchQueue = [];
+      solveLocked = true;
+      activeJobId = null;
+      cancelRequested = false;
+      syncControls();
+      setStatus('搜索中…', 'active');
+
+      try {
+        const history = parse(getAppliedMoves());
+        const submittedState = state.slice();
+        const accepted = await requestJson('/api/solve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scramble: history,
+            max_seconds: maxSeconds,
+            max_expansions: maxExpansions,
+            heuristic_weight: heuristicWeight,
+          }),
+        });
+        if (gen !== solveGeneration) return;
+        activeJobId = accepted.job_id;
+        if (cancelRequested) {
+          await requestJson(`/api/jobs/${encodeURIComponent(activeJobId)}/cancel`, { method: 'POST' });
+        }
+        while (gen === solveGeneration) {
+          const job = await requestJson(`/api/jobs/${encodeURIComponent(activeJobId)}`);
+          if (gen !== solveGeneration) return;
+          const prog = job.progress ?? job.result ?? {};
+          if (job.live_spikes) applyLiveSearchSpikes(job.live_spikes);
+          if (job.status === 'queued' || job.status === 'running') {
+            setStatus(
+              `搜索中 ${Number(prog.seconds || 0).toFixed(1)}s · ${Number(prog.expanded || 0).toLocaleString()} 态`,
+              'active'
+            );
+            await new Promise(r => setTimeout(r, 115));
+            continue;
+          }
+          if (job.status === 'cancelled' || cancelRequested) {
+            setStatus('已取消');
+            return;
+          }
+          if (job.status === 'failed') throw new Error(String(job.error ?? '求解失败'));
+          const result = job.result;
+          if (!result?.solved) {
+            setStatus('未找到解', 'error');
+            return;
+          }
+          const ep = result.episode;
+          if (!applyMany(submittedState, parse(ep.moves)).every((v, i) => v === boot.solved[i])) {
+            throw new Error('复原校验失败');
+          }
+          solveLocked = false;
+          const tracePromise = fetchNeuralTrace(ep.scramble, ep.moves);
+          loadEpisode(ep, true);
+          await Promise.race([tracePromise, new Promise(r => setTimeout(r, 250))]);
+          if (ep.moves.length) {
+            void play();
+          }
+          return result;
+        }
+      } catch (err) {
+        if (gen === solveGeneration) setStatus(err.message, 'error');
+      } finally {
+        if (gen === solveGeneration) {
+          solveLocked = false;
+          activeJobId = null;
+          cancelRequested = false;
+          syncControls();
+        }
+      }
+    }
+
+    async function cancelSolve() {
+      if (!solveLocked || cancelRequested) return;
+      cancelRequested = true;
+      syncControls();
+      if (activeJobId) {
+        try { await requestJson(`/api/jobs/${encodeURIComponent(activeJobId)}/cancel`, { method: 'POST' }); }
+        catch { cancelRequested = false; syncControls(); }
+      }
+    }
+
+    // ===================== Orbit Camera & Minimal Controls =====================
+    function attachOrbit(canvas, getAngles, setAngles, setDrag, onReset, onPan = null) {
+      let ptr = null;
+      canvas.addEventListener('contextmenu', e => { if (onPan) e.preventDefault(); });
+      canvas.addEventListener('pointerdown', e => {
+        ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: Boolean(onPan && (e.button === 2 || e.button === 1 || e.shiftKey)) };
+        canvas.setPointerCapture(e.pointerId);
+        if (setDrag) setDrag(true);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!ptr || e.pointerId !== ptr.id) return;
+        const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+        if (ptr.pan && onPan) {
+          onPan(dx, dy);
+        } else {
+          const cur = getAngles();
+          const nextYaw = cur.yaw - dx * 0.0075;
+          const nextPitch = Math.max(-1.25, Math.min(1.25, cur.pitch + dy * 0.0075));
+          setAngles(nextYaw, nextPitch, cur.zoom);
+        }
+        ptr.x = e.clientX; ptr.y = e.clientY;
+      });
+      const up = () => { ptr = null; if (setDrag) setDrag(false); };
+      canvas.addEventListener('pointerup', up);
+      canvas.addEventListener('pointercancel', up);
+      canvas.addEventListener('dblclick', onReset);
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        const cur = getAngles();
+        const nextZoom = Math.max(0.55, Math.min(4.8, cur.zoom * Math.exp(-e.deltaY * 0.0011)));
+        setAngles(cur.yaw, cur.pitch, nextZoom);
+      }, { passive: false });
+    }
+
+    attachOrbit(
+      flyCanvas,
+      () => ({ yaw: flyYaw, pitch: flyPitch, zoom: flyZoom }),
+      (y, p, z) => { flyYaw = y; flyPitch = p; flyZoom = z; },
+      d => { flyDragging = d; },
+      () => { flyYaw = -0.76; flyPitch = 0.44; flyZoom = 1.0; }
+    );
+    attachOrbit(
+      brainCanvas,
+      () => ({ yaw: brainYaw, pitch: brainPitch, zoom: brainZoom }),
+      (y, p, z) => { brainYaw = y; brainPitch = p; brainZoom = z; },
+      d => { brainDragging = d; },
+      () => { brainYaw = 0.0; brainPitch = 0.04; brainZoom = 1.0; brainPanX = 0.0; brainPanY = 0.0; },
+      (dx, dy) => {
+        const scale = 0.0032 / Math.max(brainZoom, 0.6);
+        brainPanX -= dx * scale;
+        brainPanY += dy * scale;
+      }
+    );
+
+    // Instant 0ms scramble for ALL step counts (1..5000) — never wastes time animating scramble!
+    $('scramble').addEventListener('click', () => safeAction(() => {
+      const count = Number($('scramble-length').value);
+      if (!Number.isInteger(count) || count < 1 || count > 5000) throw new Error('请输入 1～5000 步');
+      const rnd = [];
+      for (let i = 0; i < count; i++) {
+        let mv;
+        do { mv = boot.allowedMoves[Math.floor(Math.random() * 18)]; } while (i && mv[0] === rnd[i - 1][0]);
+        rnd.push(mv);
+      }
+      loadEpisode({ scramble: rnd, moves: [], metadata: { source: 'manual/demo', label: `随机打乱 ${count} 步` } });
+    }));
+
+    $('solve').addEventListener('click', () => { void solveCurrent(); });
+    $('cancel-solve').addEventListener('click', () => { void cancelSolve(); });
+    $('play').addEventListener('click', () => safeAction(() => (playing ? stop() : void play())));
+    $('replay').addEventListener('click', () => safeAction(() => {
+      haltAnimation();
+      state = origin.slice();
+      cursor = 0;
+      lastMove = null;
+      updateUI();
+      void play();
+    }));
+    $('speed-btn').addEventListener('click', () => {
+      speedIndex = (speedIndex + 1) % SPEED_STEPS.length;
+      $('speed-btn').textContent = `${SPEED_STEPS[speedIndex]}×`;
+    });
+    $('reset').addEventListener('click', () => safeAction(() => {
+      loadEpisode({ scramble: [], moves: [], metadata: { source: 'manual/demo', label: '重置' } });
+    }));
+
+    document.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches?.('input,textarea,select') || e.target.isContentEditable) return;
+      const k = e.key.toUpperCase();
+      if (k === 'H') { e.preventDefault(); document.body.classList.toggle('cinema-mode'); return; }
+      if (!solveLocked && boot.faces.includes(k)) {
+        e.preventDefault();
+        manualMove(k + (e.shiftKey ? "'" : ''));
+      }
+    });
+
+    function resizeCanvases() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      for (const c of [flyCanvas, brainCanvas]) {
+        const rect = c.getBoundingClientRect();
+        const w = Math.max(2, Math.round(rect.width * dpr));
+        const h = Math.max(2, Math.round(rect.height * dpr));
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      }
+    }
+    new ResizeObserver(resizeCanvases).observe(document.body);
+
+    // Public API compatibility with classic visualizer
+    window.cubeDemo = Object.freeze({
+      loadEpisode,
+      getState: () => state.slice(),
+      getEpisode,
+      getAppliedMoves,
+      play,
+      pause: stop,
+      step: stepForward,
+      solveCurrent,
+      cancelSolve,
+      getSolverState: () => ({ busy: solveLocked, jobId: activeJobId, cancelRequested }),
+      reset: () => loadEpisode({ scramble: [], moves: [], metadata: { source: 'manual/demo', label: '手动动作演示' } }),
+    });
+
+    // ===================== Initialize & Start 60FPS Render Loop =====================
+    initFlyGL();
+    initBrainGL();
+    resizeCanvases();
+    loadEpisode(boot.episode);
+
+    if (boot.service === true) {
+      $('classic-link').hidden = false;
+      $('classic-link').addEventListener('click', () => {
+        try { sessionStorage.setItem('malecns-episode-handoff', JSON.stringify({ episode: getEpisode(), cursor })); } catch {}
+      });
+      try {
+        const handoff = sessionStorage.getItem('malecns-episode-handoff');
+        if (handoff) {
+          sessionStorage.removeItem('malecns-episode-handoff');
+          const parsed = JSON.parse(handoff);
+          if (parsed?.episode) {
+            loadEpisode(parsed.episode);
+            if (Number.isInteger(parsed.cursor) && parsed.cursor > 0 && parsed.cursor <= sequence.length) {
+              cursor = parsed.cursor;
+              state = applyMany(origin, sequence.slice(0, cursor));
+              lastMove = sequence[cursor - 1];
+              updateUI();
+            }
+          }
+        }
+      } catch {}
+    }
+    void refreshService();
+
+    let prevTime = performance.now();
+    function tick(nowMs) {
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - prevTime) / 1000));
+      prevTime = nowMs;
+      const nowSec = nowMs / 1000;
+
+      if (flyAutoOrbit && !flyDragging) flyYaw += dt * 0.24;
+      if (brainAutoOrbit && !brainDragging) brainYaw = Math.sin(nowSec * 0.36) * 0.34;
+
+      if (animation) {
+        if (animation.start === null) animation.start = nowMs;
+        const t = Math.min(1, (nowMs - animation.start) / animation.duration);
+        animation.progress = t * t * (3 - 2 * t);
+        if (t >= 1) finishAnimation(nowSec);
+      }
+
+      stepNeuralDynamics(dt);
+      renderFlyStage(nowSec);
+      renderBrainStage(nowSec);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
+  </script>
+</body>
+</html>

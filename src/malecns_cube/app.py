@@ -8,9 +8,11 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
+import os
 from pathlib import Path
 import re
 import threading
+import time
 from urllib.parse import urlsplit
 import uuid
 import webbrowser
@@ -35,12 +37,15 @@ class _Job:
     budget: dict
     status: str = "queued"
     progress: dict = field(default_factory=lambda: {"expanded": 0, "generated": 0, "seconds": 0.0})
+    live_spikes: dict | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
     result: dict | None = None
     error: str | None = None
 
     def public(self) -> dict:
         data = {"id": self.id, "status": self.status, "progress": deepcopy(self.progress)}
+        if self.live_spikes is not None:
+            data["live_spikes"] = deepcopy(self.live_spikes)
         if self.result is not None:
             data["result"] = deepcopy(self.result)
         if self.error is not None:
@@ -78,9 +83,33 @@ def _solve_request(payload, default_budget=None) -> tuple[list[str], dict]:
     return list(scramble), budget
 
 
+def _trace_request(payload) -> tuple[list[str], list[str]]:
+    if not isinstance(payload, dict):
+        raise ValueError("JSON body must be an object")
+    unknown = set(payload) - {"scramble", "moves"}
+    if unknown:
+        raise ValueError("Unknown fields: " + ", ".join(sorted(unknown)))
+    parsed: dict[str, list[str]] = {}
+    for key, limit in (("scramble", 10_000), ("moves", 256)):
+        raw = payload.get(key, "")
+        if isinstance(raw, str):
+            seq = parse_moves(raw)
+        elif isinstance(raw, list):
+            if any(not isinstance(move, str) or move not in MOVES for move in raw):
+                raise ValueError(f"{key} must contain only legal cube moves")
+            seq = list(raw)
+        else:
+            raise ValueError(f"{key} must be a move string or list of move strings")
+        if len(seq) > limit:
+            raise ValueError(f"{key} cannot exceed {limit} moves")
+        parsed[key] = seq
+    return parsed["scramble"], parsed["moves"]
+
+
 class CubeServer(ThreadingHTTPServer):
     """Bound only to loopback; model inference is serialized by a single worker."""
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, checkpoint: str | Path, device: str, port: int):
         model, inference_device, saved = load_checkpoint(checkpoint, device)
@@ -89,6 +118,10 @@ class CubeServer(ThreadingHTTPServer):
         metadata = graph.get("metadata", {}) if isinstance(graph, dict) else {}
         self.model = model
         self.inference_device = inference_device
+        self._saved_graph = graph
+        self._anatomy_cache: dict | None = None
+        self._anatomy_lock = threading.Lock()
+        self.model_lock = threading.Lock()
         graph_nodes = len(graph["node_ids"])
         self.search_batch_size = 128 if graph_nodes >= 4096 else 32 if graph_nodes >= 1024 else 1
         self.search_strategy = "bidirectional" if graph_nodes >= 4096 else "forward"
@@ -120,6 +153,30 @@ class CubeServer(ThreadingHTTPServer):
     def url(self) -> str:
         return f"http://127.0.0.1:{self.server_port}/"
 
+    def get_anatomy(self) -> dict:
+        with self._anatomy_lock:
+            if self._anatomy_cache is None:
+                from .anatomy import build_model_anatomy
+                with self.model_lock:
+                    self._anatomy_cache = build_model_anatomy(self._saved_graph, self.model)
+            return self._anatomy_cache
+
+    def trace_episode(self, scramble: list[str], moves: list[str]) -> dict:
+        import numpy as np
+        from .anatomy import compute_neural_trace
+        from .cube import apply_move
+
+        anatomy = self.get_anatomy()
+        origin = apply_moves(SOLVED, scramble)
+        states = [origin]
+        current = origin
+        for move in moves[:96]:
+            current = apply_move(current, move)
+            states.append(current)
+        batch = np.stack(states, axis=0)
+        with self.model_lock:
+            return compute_neural_trace(self.model, self.inference_device, anatomy, batch)
+
     def start_job(self, scramble: list[str], budget: dict) -> str:
         with self.lock:
             if self.closed:
@@ -142,12 +199,95 @@ class CubeServer(ThreadingHTTPServer):
         try:
             with self.lock:
                 job.status = "running"
+            if hasattr(self.model, "trace_states"):
+                self.get_anatomy()
             state = apply_moves(SOLVED, job.scramble)
             if job.cancel.is_set():
                 result = SearchResult(False, [], 0, 0, 0.0, "cancelled", self.model_info["source"])
             else:
                 solver = bidirectional_solve if self.search_strategy == "bidirectional" else solve
-                result = solver(state, heuristic=lambda batch: predict(self.model, batch, self.inference_device),
+                last_spike_sample = [0.0, 0]
+                prev_frontier_waves = [None]
+
+                def locked_heuristic(batch):
+                    with self.model_lock:
+                        preds = predict(self.model, batch, self.inference_device)
+                        now = time.monotonic()
+                        if hasattr(self.model, "trace_states") and len(batch) > 0 and (now - last_spike_sample[0]) >= 0.11:
+                            last_spike_sample[0] = now
+                            last_spike_sample[1] += 1
+                            import numpy as np
+                            import torch
+                            # Compare distinct frontier states so phasic search activity flashes vividly
+                            pick = batch[[0, len(batch) // 2]] if len(batch) > 1 else batch[:1]
+                            sample_tensor = torch.as_tensor(pick, dtype=torch.uint8, device=self.inference_device)
+                            _, raw_waves = self.model.trace_states(sample_tensor)
+                            w_count = len(raw_waves)
+                            wave_sel = np.unique(np.rint(np.linspace(0, w_count - 1, min(4, w_count))).astype(int))
+                            cur_w = np.stack([raw_waves[idx][0].detach().float().cpu().numpy() for idx in wave_sel], axis=0)
+                            ref_w = (
+                                np.stack([raw_waves[idx][-1].detach().float().cpu().numpy() for idx in wave_sel], axis=0)
+                                if len(pick) > 1 else prev_frontier_waves[0]
+                            )
+                            prev_frontier_waves[0] = cur_w
+                            diff_w = np.abs(cur_w - ref_w) * 2.8 + cur_w * 0.12 if ref_w is not None else cur_w
+
+                            anat = self._anatomy_cache
+                            n_nodes = cur_w.shape[1]
+                            if anat is not None and len(anat["roles"]) == n_nodes:
+                                roles = anat["roles"]
+                                in_m, rec_m, out_m = roles == 1, roles == 0, roles == 2
+                            else:
+                                in_m = rec_m = out_m = np.ones(n_nodes, dtype=bool)
+
+                            frames = []
+                            k = min(220, n_nodes)
+                            for f_i in range(len(wave_sel)):
+                                prog_f = f_i / max(len(wave_sel) - 1, 1)
+                                row = diff_w[f_i]
+                                scaled = np.zeros_like(row)
+                                for wt, mask in (
+                                    (1.30 - 0.90 * prog_f, in_m),
+                                    (0.35 + 1.15 * np.sin(prog_f * np.pi), rec_m),
+                                    (0.20 + 1.25 * (prog_f ** 1.3), out_m),
+                                ):
+                                    if np.any(mask):
+                                        sub = row[mask]
+                                        denom = max(float(np.percentile(sub, 98)) if len(sub) > 4 else float(sub.max()), 1e-5)
+                                        scaled[mask] = (sub / denom) * wt
+                                top_idx = np.argpartition(-scaled, k - 1)[:k] if k < n_nodes else np.argsort(-scaled)
+                                top_idx = top_idx[np.argsort(-scaled[top_idx])]
+                                peak = float(scaled[top_idx[0]]) if len(top_idx) and scaled[top_idx[0]] > 1e-6 else 1.0
+                                amps = np.clip(np.rint((scaled[top_idx] / peak) * 255.0), 0, 255).astype(int)
+                                keep = amps >= 24
+                                frames.append({
+                                    "indices": top_idx[keep].astype(int).tolist(),
+                                    "amps": amps[keep].tolist(),
+                                })
+
+                            syn_list = []
+                            if anat is not None and len(anat["edge_src"]):
+                                mean_sal = diff_w.mean(axis=0)
+                                e_src, e_dst, e_str = anat["edge_src"], anat["edge_dst"], anat["edge_strength"]
+                                flux = e_str * mean_sal[e_src] * (0.2 + mean_sal[e_dst])
+                                sk = min(64, len(flux))
+                                top_e = np.argpartition(-flux, sk - 1)[:sk] if sk < len(flux) else np.argsort(-flux)
+                                top_e = top_e[np.argsort(-flux[top_e])]
+                                e_peak = float(flux[top_e[0]]) if len(top_e) and flux[top_e[0]] > 1e-7 else 1.0
+                                syn_list = [
+                                    [int(e_src[e]), int(e_dst[e]), int(np.clip(round(float(flux[e]) / e_peak * 255.0), 24, 255))]
+                                    for e in top_e if flux[e] > 1e-7
+                                ]
+
+                            with self.lock:
+                                job.live_spikes = {
+                                    "seq": last_spike_sample[1],
+                                    "frames": frames,
+                                    "synapses": syn_list,
+                                }
+                        return preds
+
+                result = solver(state, heuristic=locked_heuristic,
                                heuristic_name=self.model_info["source"], **job.budget,
                                progress=progress, cancelled=job.cancel.is_set,
                                expansion_batch_size=self.search_batch_size)
@@ -283,6 +423,14 @@ class _Handler(BaseHTTPRequestHandler):
             if self.path == "/":
                 from .visualize import render_visualization
                 self._respond(200, render_visualization(service=True), "text/html; charset=utf-8")
+            elif self.path == "/embodied":
+                from .visualize import render_embodied_visualization
+                self._respond(200, render_embodied_visualization(service=True), "text/html; charset=utf-8")
+            elif self.path == "/api/anatomy":
+                if self.server.closed:
+                    self._respond(503, {"error": "Application is closing"})
+                else:
+                    self._respond(200, self.server.get_anatomy()["public"])
             elif self.path == "/api/status":
                 with self.server.lock:
                     job = self.server.jobs.get(self.server.latest_id)
@@ -306,10 +454,10 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._check_write_origin():
                 return
             match = _JOB_ROUTE.fullmatch(self.path)
-            if self.path != "/api/solve" and (match is None or match[2] != "/cancel"):
+            if self.path not in ("/api/solve", "/api/trace") and (match is None or match[2] != "/cancel"):
                 self._respond(404, {"error": "Route not found"})
                 return
-            payload = self._body(optional=self.path != "/api/solve")
+            payload = self._body(optional=self.path not in ("/api/solve", "/api/trace"))
             if payload is _RESPONSE_SENT:
                 return
             if not isinstance(payload, dict):
@@ -322,6 +470,12 @@ class _Handler(BaseHTTPRequestHandler):
                     self._respond(409, {"error": str(error)})
                     return
                 self._respond(202, {"job_id": identifier})
+            elif self.path == "/api/trace":
+                if self.server.closed:
+                    self._respond(503, {"error": "Application is closing"})
+                    return
+                scramble, moves = _trace_request(payload)
+                self._respond(200, self.server.trace_episode(scramble, moves))
             else:
                 with self.server.lock:
                     job = self.server.jobs.get(match[1])
@@ -343,17 +497,21 @@ def make_server(checkpoint: str | Path, device: str = "auto", port: int = 8765) 
 
 
 def serve_app(checkpoint: str | Path, device: str = "auto", port: int = 8765,
-              open_browser: bool = True) -> None:
+              open_browser: bool = True, view: str = "classic") -> None:
+    if view not in ("classic", "embodied"):
+        raise ValueError("view must be classic or embodied")
     server = make_server(checkpoint, device, port)
+    target_url = f"{server.url}embodied" if view == "embodied" else server.url
     print(json.dumps({"event": "application_ready", "url": server.url,
+                      "embodied_url": f"{server.url}embodied",
                       "model": server.model_info}, ensure_ascii=False), flush=True)
     print("Press Ctrl+C to stop the local application.", flush=True)
     if open_browser:
         try:
-            if not webbrowser.open(server.url):
-                print(f"Open {server.url} in your browser.", flush=True)
+            if not webbrowser.open(target_url):
+                print(f"Open {target_url} in your browser.", flush=True)
         except (webbrowser.Error, OSError):
-            print(f"Open {server.url} in your browser.", flush=True)
+            print(f"Open {target_url} in your browser.", flush=True)
     try:
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:

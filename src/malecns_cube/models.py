@@ -121,6 +121,24 @@ class ConnectomeValue(nn.Module):
         return F.softplus(self.readout(activity[:, self.output_nodes])).squeeze(-1)
 
     @torch.no_grad()
+    def trace_states(self, states: torch.Tensor) -> tuple[torch.Tensor, list[torch.Tensor]]:
+        """Return scalar value estimates plus per-wave neuron activities for visualization."""
+        encoded = F.softplus(self.encoder(encode_states(states)))
+        drive = encoded.new_zeros((len(states), self.nodes)).index_copy(1, self.input_nodes, encoded)
+        waves: list[torch.Tensor] = [drive.clamp(max=5.0)]
+        activity = torch.zeros_like(drive)
+        alpha = torch.sigmoid(self.alpha_logit)
+        matrix = self.connection_matrix()
+        for _ in range(self.internal_steps):
+            recurrent = (matrix @ activity.T if self.propagation == "dense"
+                         else torch.sparse.mm(matrix, activity.T)).T
+            updated = F.relu(recurrent + drive + self.bias).clamp(max=5.0)
+            activity = (1 - alpha) * activity + alpha * updated
+            waves.append(activity)
+        values = F.softplus(self.readout(activity[:, self.output_nodes])).squeeze(-1)
+        return values, waves
+
+    @torch.no_grad()
     def forward_fp16(self, states: torch.Tensor) -> torch.Tensor:
         """Standard FP16 TensorCore inference for dense CUDA evaluation."""
         if self.propagation != "dense" or not states.is_cuda:

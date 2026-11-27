@@ -23,6 +23,9 @@
     .brand-title { font-size:19px; font-weight:650; letter-spacing:.04em; }
     .brand-sub { color:var(--muted); font-size:11px; margin-top:4px; letter-spacing:.15em; }
     .header-note { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:8px; }
+    .header-right { display:flex; align-items:center; gap:14px; }
+    .stage-switch { text-decoration:none; font-size:12px; font-weight:600; color:#e9f7fa; background:linear-gradient(135deg,#0d1b2a,#14364a); border:1px solid #2b677e; border-radius:999px; padding:7px 14px; letter-spacing:.03em; transition:transform .15s,box-shadow .15s; box-shadow:0 2px 8px #0d1b2a26; }
+    .stage-switch:hover { transform:translateY(-1px); box-shadow:0 4px 12px #14364a44; }
     .dot { width:7px; height:7px; border-radius:50%; background:#669b79; display:inline-block; flex-shrink:0; }
     .intro { margin:27px 0 22px; display:flex; justify-content:space-between; align-items:end; gap:15px; }
     h1 { font-size:27px; font-weight:600; margin:0 0 8px; letter-spacing:-.03em; }
@@ -113,7 +116,7 @@
       <div class="brand-mark" aria-hidden="true"><svg width="27" height="27" viewBox="0 0 27 27" fill="none"><path d="M6 7L20 5L14 14L5 21L22 22L14 14L6 7Z" stroke="#c4ddba" stroke-width="1.1"/><g fill="#f7f9ea"><circle cx="6" cy="7" r="2.2"/><circle cx="20" cy="5" r="2.2"/><circle cx="14" cy="14" r="2.8"/><circle cx="5" cy="21" r="2.2"/><circle cx="22" cy="22" r="2.2"/></g></svg></div>
       <div><div class="brand-title">MaleCNS <span style="font-weight:400;color:var(--muted)">/ Cube</span></div><div class="brand-sub">CONNECTOME CUBE SOLVER</div></div>
     </div>
-    <div id="header-note" class="header-note"><span class="dot"></span> 本地可视化 · 动作回放</div>
+    <div class="header-right"><a id="embodied-link" href="/embodied" class="stage-switch" hidden>✦ 具身神经脉冲舞台</a><div id="header-note" class="header-note"><span class="dot"></span> 本地可视化 · 动作回放</div></div>
   </header>
   <div class="intro"><div><h1 id="intro-title">让每一步转动，看得见。</h1><p id="intro-copy">探索魔方动作，逐步观察求解结果。</p></div><span class="version">3 × 3 / 18 ACTIONS</span></div>
   <main>
@@ -563,6 +566,23 @@
   loadEpisode(boot.episode);resize();requestAnimationFrame(frame);
   if(boot.service===true) {
     $('solver-panel').hidden=false; $('scramble-length').value=4;
+    $('embodied-link').hidden=false;
+    $('embodied-link').addEventListener('click',()=>{
+      try { sessionStorage.setItem('malecns-episode-handoff',JSON.stringify({episode:getEpisode(),cursor})); } catch {}
+    });
+    try {
+      const handoff=sessionStorage.getItem('malecns-episode-handoff');
+      if(handoff) {
+        sessionStorage.removeItem('malecns-episode-handoff');
+        const parsed=JSON.parse(handoff);
+        if(parsed?.episode) {
+          loadEpisode(parsed.episode);
+          if(Number.isInteger(parsed.cursor) && parsed.cursor>0 && parsed.cursor<=sequence.length) {
+            cursor=parsed.cursor; state=applyMany(origin,sequence.slice(0,cursor)); lastMove=sequence[cursor-1]; dirty=true; update();
+          }
+        }
+      }
+    } catch {}
     $('intro-title').textContent='从当前状态，找到复原路径。';
     $('intro-copy').textContent='用 MaleCNS 模型引导搜索，在三维魔方上逐步观察结果。';
     $('header-note').replaceChildren(document.createTextNode('本地运行 · MaleCNS 求解'));

@@ -37,12 +37,37 @@ def render_visualization(scramble: str = "", moves: str = "",
     return template.replace(_BOOTSTRAP_MARKER, _script_json(payload))
 
 
+def render_embodied_visualization(scramble: str = "", moves: str = "",
+                                  metadata: dict | None = None, service: bool = False,
+                                  anatomy: dict | None = None,
+                                  neural_trace: dict | None = None) -> str:
+    """Render the dark dual-pane 3D Drosophila + MaleCNS neural firing stage."""
+    scramble_moves, replay_moves = parse_moves(scramble), parse_moves(moves)
+    details = dict(metadata or {"source": "manual/demo", "label": "手动动作演示"})
+    details["solved"] = is_solved(apply_moves(apply_moves(SOLVED, scramble_moves), replay_moves))
+    payload = {
+        "faces": list(FACES), "allowedMoves": list(MOVES),
+        "basis": BASIS, "permutations": PERMUTATIONS.tolist(), "solved": SOLVED.tolist(),
+        "service": bool(service),
+        "episode": {"scramble": scramble_moves, "moves": replay_moves, "metadata": details},
+    }
+    if anatomy is not None:
+        payload["anatomy"] = anatomy
+    if neural_trace is not None:
+        payload["neuralTrace"] = neural_trace
+    template = Path(__file__).with_name("embodied.html").read_text(encoding="utf-8")
+    if template.count(_BOOTSTRAP_MARKER) != 1:
+        raise ValueError("Visualization template must contain exactly one bootstrap marker")
+    return template.replace(_BOOTSTRAP_MARKER, _script_json(payload))
+
+
 def build_visualization(scramble: str = "", moves: str = "",
                         output: str | Path = "runs/cube-visualizer.html",
                         checkpoint: str | Path | None = None, device: str = "auto",
                         max_expansions: int = 20_000, max_seconds: float = 30.0,
                         heuristic_weight: float = 1.0, expansion_batch_size: int = 1,
-                        search_strategy: str = "forward") -> dict:
+                        search_strategy: str = "forward",
+                        style: str = "classic") -> dict:
     """Export manual moves or a verified checkpoint-guided solution for replay.
 
     The browser starts from ``solved`` and applies ``episode.scramble`` before
@@ -50,11 +75,14 @@ def build_visualization(scramble: str = "", moves: str = "",
     """
     if search_strategy not in ("forward", "bidirectional"):
         raise ValueError("search_strategy must be forward or bidirectional")
+    if style not in ("classic", "embodied"):
+        raise ValueError("style must be classic or embodied")
     scramble_moves, replay_moves = parse_moves(scramble), parse_moves(moves)
     if checkpoint is not None and replay_moves:
         raise ValueError("Choose either explicit moves or a checkpoint-generated replay")
 
-    template_path = Path(__file__).with_name("visualizer.html").resolve()
+    template_name = "embodied.html" if style == "embodied" else "visualizer.html"
+    template_path = Path(__file__).with_name(template_name).resolve()
     output_path = Path(output).expanduser().resolve()
     if output_path.suffix.lower() not in (".html", ".htm"):
         raise ValueError("Visualization output must be an .html or .htm file")
@@ -97,6 +125,29 @@ def build_visualization(scramble: str = "", moves: str = "",
         metadata = {"source": source, "label": "模型估值 + 搜索回放",
                     "checkpoint": str(Path(checkpoint).expanduser().resolve()),
                     "device": str(inference_device), "search": search_meta}
+        if style == "embodied":
+            import numpy as np
+            from .anatomy import build_model_anatomy, compute_neural_trace
+            from .cube import apply_move
+
+            anat_cache = build_model_anatomy(graph, model)
+            seq_states = [state]
+            cur = state
+            for mv in replay_moves[:96]:
+                cur = apply_move(cur, mv)
+                seq_states.append(cur)
+            embedded_anatomy = anat_cache["public"]
+            embedded_trace = compute_neural_trace(model, inference_device, anat_cache, np.stack(seq_states, axis=0))
+        else:
+            embedded_anatomy = None
+            embedded_trace = None
+    else:
+        if style == "embodied":
+            from .anatomy import build_model_anatomy
+            embedded_anatomy = build_model_anatomy(None, None)["public"]
+        else:
+            embedded_anatomy = None
+        embedded_trace = None
     metadata["solved"] = bool(is_solved(apply_moves(state, replay_moves)))
 
     payload = {
@@ -106,6 +157,10 @@ def build_visualization(scramble: str = "", moves: str = "",
         "episode": {"scramble": scramble_moves, "moves": replay_moves,
                     "metadata": metadata},
     }
+    if embedded_anatomy is not None:
+        payload["anatomy"] = embedded_anatomy
+    if embedded_trace is not None:
+        payload["neuralTrace"] = embedded_trace
     html = template.replace(_BOOTSTRAP_MARKER, _script_json(payload))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(html, encoding="utf-8")
