@@ -172,19 +172,23 @@ MaleCNS/
 ├── data/
 │   ├── raw/                # 官方 MaleCNS v1.0 原始 Feather 数据与 SHA-256 清单
 │   └── processed/          # 真实连接组子图（256/2048/4096）与精确 BFS 数据集（depth 4/5）
-├── docs/                   # 项目架构、训练指南、实验记录与文献调研
+├── docs/                   # 项目架构、训练指南、实验记录、课程实验报告、汇报 PPT 与原理深度解读
+│   ├── MaleCNS实验报告.docx                            # 按课程论文模板排版的双栏正式实验报告（Word 原生公式与白底图表）
+│   ├── MaleCNS实验报告.md                              # 课程正式实验报告对应 Markdown 源稿
+│   ├── 汇报PPT_MaleCNS果蝇连接组魔方求解项目总结.md  # 课堂汇报 PPT 文稿（含 5 张高清中文图表）
+│   ├── MaleCNS项目训练原理与核心概念深度解读.md      # 原理推导、维度流与答辩高频 10 问速查
 │   ├── PROJECT.md          # 正式项目使用、接口、跨机部署与故障排查
 │   ├── TRAINING.md         # 数据生成、监督预训练、无损扩容与标准价值迭代指南
 │   ├── XL_MODEL.md         # 4096 节点宽端口扩容、训练分析与 10～5000 步验收报告
 │   ├── LARGE_MODEL.md      # 2048 节点扩容训练与验收记录
 │   ├── REAL_EXPERIMENTS.md # 256 节点真实图 / 冻结图 / 重连图 / MLP 多种子对照实验
 │   ├── RUBIK_ML_RESEARCH.md# 魔方机器学习文献调研与策略对比
-│   └── assets/             # 训练分析曲线图资源
+│   └── assets/             # 训练分析曲线、汇报高清图表与实验报告印刷级白底图表资源
 ├── models/                 # 可独立分发的真实图推理权重（.pt）与模型卡（.json）
 ├── runs/                   # 按阶段归档的训练检查点、指标日志与独立验收报告
 ├── scripts/                # 启动入口（start.ps1）、CLI 包装器（run.ps1）及分析校验脚本
 ├── src/malecns_cube/       # 核心包：魔方群、连接组导入、估值网络、价值迭代、双向搜索与 Web 界面
-├── tests/                  # 123 项自动化单元测试（规则、拓扑约束、数据隔离、搜索与服务）
+├── tests/                  # 127 项自动化单元测试（规则、拓扑约束、数据隔离、搜索与服务）
 ├── environment.yml         # Conda 一键环境配置文件
 ├── requirements.txt        # pip 依赖列表
 └── pyproject.toml          # 包构建与依赖声明

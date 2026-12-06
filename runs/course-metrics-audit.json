@@ -1,0 +1,330 @@
+{
+  "device": "cuda",
+  "torch_version": "2.11.0+cu128",
+  "checkpoint": "models/malecns-cube-xl.pt",
+  "checkpoint_sha256": "fe27e6093c7423d7da540247814b537c77c3f1ab2be18ecdf10b74341a894402",
+  "dataset": "data/processed/shallow-depth5.npz",
+  "dataset_sha256": "8842abac1b8b004eaa15898b15bbaa4eb46de3d6b4b61ef879d0d413403580d0",
+  "dataset_split_sha256": "828af2ab2627d9cf47cbd23d161877ee7c603f149bc1268f856f38295d9e9695",
+  "acceptance": "runs/xl-wide-value/arbitrary-scramble-acceptance.json",
+  "suite_sha256": "21b52966aab3beb58b1b00820344d578fd1a722d2fdff308a772701694958f0f",
+  "shallow_test": {
+    "states": 62165,
+    "mae": 0.2602730393409729,
+    "rmse": 0.39819052815437317,
+    "macro_depth_mae": 0.14252028614282608,
+    "signed_mean_error": 0.1595822274684906,
+    "overestimates": 47628,
+    "underestimates": 14537,
+    "constant_from_training_median": 5.0,
+    "constant_mae": 0.08232928812503815,
+    "constant_macro_depth_mae": 2.0,
+    "ranking_seed": 20261127,
+    "ranking_maximum_parents_per_depth": 512,
+    "ranking_method": "Sample distinct test parents independently in each distance stratum. Score all 18 children, count argmin children with exact distance d-1, and break ties by the project's move order. Children may be in the training split.",
+    "ranking_parents": 1401,
+    "ranking_greedy_reducing_actions": 1384,
+    "per_depth": {
+      "1": {
+        "states": 3,
+        "mae": 0.16758517920970917,
+        "rmse": 0.20653986930847168,
+        "signed_mean_error": 0.16513772308826447,
+        "overestimates": 2,
+        "constant_mae": 4.0,
+        "ranking_parents": 3,
+        "ranking_greedy_reducing_actions": 3,
+        "ranking_strict_reducing_actions": 3,
+        "ranking_uniform_action_probability": 0.05555555555555555
+      },
+      "2": {
+        "states": 30,
+        "mae": 0.05992026627063751,
+        "rmse": 0.13375739753246307,
+        "signed_mean_error": 0.05394253507256508,
+        "overestimates": 13,
+        "constant_mae": 3.0,
+        "ranking_parents": 30,
+        "ranking_greedy_reducing_actions": 30,
+        "ranking_strict_reducing_actions": 30,
+        "ranking_uniform_action_probability": 0.06666666666666667
+      },
+      "3": {
+        "states": 344,
+        "mae": 0.05104544013738632,
+        "rmse": 0.14654797315597534,
+        "signed_mean_error": 0.02244918793439865,
+        "overestimates": 90,
+        "constant_mae": 2.0,
+        "ranking_parents": 344,
+        "ranking_greedy_reducing_actions": 344,
+        "ranking_strict_reducing_actions": 344,
+        "ranking_uniform_action_probability": 0.061208010335917315
+      },
+      "4": {
+        "states": 4328,
+        "mae": 0.16525878012180328,
+        "rmse": 0.29693055152893066,
+        "signed_mean_error": 0.12428128719329834,
+        "overestimates": 2460,
+        "constant_mae": 1.0,
+        "ranking_parents": 512,
+        "ranking_greedy_reducing_actions": 511,
+        "ranking_strict_reducing_actions": 511,
+        "ranking_uniform_action_probability": 0.061089409722222224
+      },
+      "5": {
+        "states": 57460,
+        "mae": 0.2687917649745941,
+        "rmse": 0.4059034585952759,
+        "signed_mean_error": 0.16311700642108917,
+        "overestimates": 45063,
+        "constant_mae": 0.0,
+        "ranking_parents": 512,
+        "ranking_greedy_reducing_actions": 496,
+        "ranking_strict_reducing_actions": 496,
+        "ranking_uniform_action_probability": 0.061957465277777776
+      }
+    }
+  },
+  "acceptance_replay": {
+    "samples": 80,
+    "replay_verified_solutions": 80,
+    "nonoptimal_certified_by_generating_length_and_htm_diameter": 75,
+    "mean_lower_bound_on_excess_steps": 12.45,
+    "maximum_lower_bound_on_excess_steps": 27,
+    "exact_audit_method": "For samples with generating length at most twice the complete goal BFS radius, run exact BFS from the sample state to the first intersection with the goal table. Union optimal first actions from all minimum-distance hits.",
+    "exact_goal_radius": 5,
+    "exact_distance_audited_samples": 10,
+    "exact_shortest_paths_in_audited_samples": 5,
+    "exact_audit_heuristic_mae": 0.9691580772399903,
+    "exact_audit_heuristic_signed_mean_error": -0.5177035331726074,
+    "exact_audit_greedy_optimal_first_moves": 7,
+    "exact_audit_cases": [
+      {
+        "generating_depth": 10,
+        "sample": 0,
+        "state_sha256": "4f7176c633876f69cb43f4bc05738286fb4280b0f4daf873538684073450a8eb",
+        "exact_distance": 10,
+        "heuristic_value": 8.286615371704102,
+        "solution_length": 10,
+        "optimal_first_moves": [
+          "F'"
+        ],
+        "greedy_first_move": "L",
+        "greedy_first_move_value": 6.584391117095947,
+        "minimum_optimal_first_move_value": 7.741326332092285,
+        "greedy_is_optimal_first_move": false
+      },
+      {
+        "generating_depth": 10,
+        "sample": 1,
+        "state_sha256": "ac2d7018946ac771388ee34d816b33644ee7d57cf243d0990eeee765e023cb45",
+        "exact_distance": 10,
+        "heuristic_value": 11.250473022460938,
+        "solution_length": 15,
+        "optimal_first_moves": [
+          "F'"
+        ],
+        "greedy_first_move": "F'",
+        "greedy_first_move_value": 9.97663688659668,
+        "minimum_optimal_first_move_value": 9.97663688659668,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 2,
+        "state_sha256": "6bb982c3694266c088944ddf14c9573485f633edcb7c4f5054514eabba903f09",
+        "exact_distance": 10,
+        "heuristic_value": 10.525826454162598,
+        "solution_length": 10,
+        "optimal_first_moves": [
+          "U2"
+        ],
+        "greedy_first_move": "U2",
+        "greedy_first_move_value": 9.284320831298828,
+        "minimum_optimal_first_move_value": 9.284320831298828,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 3,
+        "state_sha256": "4592f4faf1f51e565801aa8f3c3f4a7a886e0c3a62828ed18537cdb399f3e990",
+        "exact_distance": 10,
+        "heuristic_value": 8.8700590133667,
+        "solution_length": 21,
+        "optimal_first_moves": [
+          "U'",
+          "D"
+        ],
+        "greedy_first_move": "U'",
+        "greedy_first_move_value": 7.349061965942383,
+        "minimum_optimal_first_move_value": 7.349061965942383,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 4,
+        "state_sha256": "ad504c9f2db58a5a76023dbeaab327c92aa5a173eddde87e122b84e8d65cc7b0",
+        "exact_distance": 10,
+        "heuristic_value": 8.88333797454834,
+        "solution_length": 10,
+        "optimal_first_moves": [
+          "R2",
+          "L'"
+        ],
+        "greedy_first_move": "R2",
+        "greedy_first_move_value": 7.907291889190674,
+        "minimum_optimal_first_move_value": 7.907291889190674,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 5,
+        "state_sha256": "d44811bbc1fc7170ab26c96c2a296e6b718129f316934a1da26f267af13a19df",
+        "exact_distance": 10,
+        "heuristic_value": 9.006787300109863,
+        "solution_length": 12,
+        "optimal_first_moves": [
+          "L'"
+        ],
+        "greedy_first_move": "L'",
+        "greedy_first_move_value": 7.499306678771973,
+        "minimum_optimal_first_move_value": 7.499306678771973,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 6,
+        "state_sha256": "f62a6cb9667448b364df2edd0211b00dcba540dc6d5eede550a6221bb10d15cf",
+        "exact_distance": 10,
+        "heuristic_value": 9.775875091552734,
+        "solution_length": 19,
+        "optimal_first_moves": [
+          "F'"
+        ],
+        "greedy_first_move": "U",
+        "greedy_first_move_value": 8.42778205871582,
+        "minimum_optimal_first_move_value": 8.88607120513916,
+        "greedy_is_optimal_first_move": false
+      },
+      {
+        "generating_depth": 10,
+        "sample": 7,
+        "state_sha256": "a4104b2e1d06774845f6e0bb70174408934cac27f7e31de70ef0908bbb91f770",
+        "exact_distance": 10,
+        "heuristic_value": 8.85794448852539,
+        "solution_length": 10,
+        "optimal_first_moves": [
+          "D'"
+        ],
+        "greedy_first_move": "D'",
+        "greedy_first_move_value": 8.22671127319336,
+        "minimum_optimal_first_move_value": 8.22671127319336,
+        "greedy_is_optimal_first_move": true
+      },
+      {
+        "generating_depth": 10,
+        "sample": 8,
+        "state_sha256": "65bf50867e339297567dcc45ffd239fb9df07e5a7d84be1283b59240f6c34baf",
+        "exact_distance": 10,
+        "heuristic_value": 10.480973243713379,
+        "solution_length": 10,
+        "optimal_first_moves": [
+          "B2"
+        ],
+        "greedy_first_move": "B",
+        "greedy_first_move_value": 9.482569694519043,
+        "minimum_optimal_first_move_value": 10.024347305297852,
+        "greedy_is_optimal_first_move": false
+      },
+      {
+        "generating_depth": 10,
+        "sample": 9,
+        "state_sha256": "d3d9747303c71d473d443d432de458cf685dd4efa82afd5a05122911a20c7532",
+        "exact_distance": 10,
+        "heuristic_value": 8.885072708129883,
+        "solution_length": 16,
+        "optimal_first_moves": [
+          "F'"
+        ],
+        "greedy_first_move": "F'",
+        "greedy_first_move_value": 7.111945152282715,
+        "minimum_optimal_first_move_value": 7.111945152282715,
+        "greedy_is_optimal_first_move": true
+      }
+    ]
+  },
+  "training_stage_shallow_test": [
+    {
+      "stage": "large_supervised",
+      "checkpoint": "runs/large-supervised/best.pt",
+      "checkpoint_sha256": "32a1edc2f626741ae581242171eecb91d4aa264174fac2cb5b8b5981b924022a",
+      "first_update_input_clipping": {
+        "inputs": 128,
+        "states": 80,
+        "clipped_input_fraction": 0.6629883050918579,
+        "clipped_first_128_fraction": 0.6629883050918579
+      },
+      "states": 62165,
+      "mae": 0.07337731868028641,
+      "rmse": 0.2105799913406372
+    },
+    {
+      "stage": "large_search_selected",
+      "checkpoint": "models/malecns-cube-large.pt",
+      "checkpoint_sha256": "f162698c28be9e5e6bdafd76036f4cbd6334bef32f5e620cfe3e90827dcc5202",
+      "first_update_input_clipping": {
+        "inputs": 128,
+        "states": 80,
+        "clipped_input_fraction": 0.5521484613418579,
+        "clipped_first_128_fraction": 0.5521484613418579
+      },
+      "states": 62165,
+      "mae": 0.44056862592697144,
+      "rmse": 0.5849467515945435
+    },
+    {
+      "stage": "xl_narrow",
+      "checkpoint": "runs/xl-value/last.pt",
+      "checkpoint_sha256": "0500069dafc0276fee002bbbdf9d0db6b447b56e8b267d155ce1bdce519ec2cc",
+      "first_update_input_clipping": {
+        "inputs": 128,
+        "states": 80,
+        "clipped_input_fraction": 0.56005859375,
+        "clipped_first_128_fraction": 0.56005859375
+      },
+      "states": 62165,
+      "mae": 0.2798108458518982,
+      "rmse": 0.4073130488395691
+    },
+    {
+      "stage": "xl_wide_before_fine_tuning",
+      "checkpoint": "runs/xl-wide-initialization/model.pt",
+      "checkpoint_sha256": "3e83220da9101325574707582d0080b77fe3673463e5a3377a2ff12155ba5cf4",
+      "first_update_input_clipping": {
+        "inputs": 512,
+        "states": 80,
+        "clipped_input_fraction": 0.1400146484375,
+        "clipped_first_128_fraction": 0.56005859375
+      },
+      "states": 62165,
+      "mae": 0.2799253463745117,
+      "rmse": 0.40734249353408813
+    },
+    {
+      "stage": "deployed_xl_wide",
+      "checkpoint": "models/malecns-cube-xl.pt",
+      "checkpoint_sha256": "fe27e6093c7423d7da540247814b537c77c3f1ab2be18ecdf10b74341a894402",
+      "first_update_input_clipping": {
+        "inputs": 512,
+        "states": 80,
+        "clipped_input_fraction": 0.1396484375,
+        "clipped_first_128_fraction": 0.55859375
+      },
+      "states": 62165,
+      "mae": 0.2602730393409729,
+      "rmse": 0.39819052815437317
+    }
+  ]
+}
