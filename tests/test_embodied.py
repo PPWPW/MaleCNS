@@ -75,11 +75,18 @@ class EmbodiedStageTests(unittest.TestCase):
             status, classic_html = req("GET", "/")
             self.assertEqual(status, 200)
             self.assertIn("/embodied", classic_html)
+            self.assertIn('id="return-scramble"', classic_html)
+            self.assertIn('id="solver-return-scramble"', classic_html)
+            self.assertIn('id="solve-history-wrap"', classic_html)
+            self.assertIn("returnToScramble", classic_html)
 
             status, embodied_html = req("GET", "/embodied")
             self.assertEqual(status, 200)
             self.assertIn("fly-canvas", embodied_html)
             self.assertIn("brain-canvas", embodied_html)
+            self.assertIn('id="return-scramble"', embodied_html)
+            self.assertIn('id="solve-weight"', embodied_html)
+            self.assertIn("returnToScramble", embodied_html)
 
             status, anat = req("GET", "/api/anatomy")
             self.assertEqual(status, 200)

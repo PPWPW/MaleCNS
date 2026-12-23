@@ -97,13 +97,11 @@
 
 ---
 
-## 5. 复现诊断与图表命令
+## 5. 复现诊断命令
 
-重新运行阶段一 60,000 步训练诊断 JSON 与曲线图渲染（不修改模型权重）：
+重新运行阶段一 60,000 步训练诊断 JSON（不修改模型权重）：
 
-```powershell
-Set-Location D:\MaleCNS
-.\scripts\run.ps1 doctor
-.\.venv\python.exe -X utf8 scripts\analyze_xl_training.py
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\render_xl_curves.ps1
+```bash
+python -m malecns_cube doctor
+python -X utf8 scripts/analyze_xl_training.py
 ```

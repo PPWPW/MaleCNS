@@ -15,6 +15,8 @@
     button:focus-visible,input:focus-visible,textarea:focus-visible { outline:3px solid #70b79b; outline-offset:3px; }
     button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
     button.primary:hover:not(:disabled) { background:#185b4b; }
+    button.accent-soft { background:var(--soft); border-color:#b7cbbb; color:var(--accent); font-weight:600; }
+    button.accent-soft:hover:not(:disabled) { background:#dce9dc; border-color:#93b69b; }
     button.quiet { background:transparent; }
     .shell { max-width:1370px; margin:auto; padding:0 38px 26px; }
     header { height:95px; display:flex; align-items:center; justify-content:space-between; gap:20px; border-bottom:1px solid var(--line); }
@@ -64,6 +66,7 @@
     #speed-value { width:38px; font-size:12px; font-family:Consolas,monospace; text-align:right; }
     .tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
     .tools button { font-size:12px; padding:10px 5px; }
+    .tools button.wide { grid-column:1 / -1; }
     .scramble-config { margin-top:12px; display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--muted); }
     input[type=number] { padding:4px 7px; width:58px; border:1px solid var(--line); border-radius:6px; color:var(--ink); }
     .net-section { padding:18px 23px; border-top:1px solid var(--line); background:#fbfcf9; display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -102,6 +105,19 @@
     #solver-message { margin:13px 0 0; color:var(--muted); line-height:1.7; font-size:12px; overflow-wrap:anywhere; }
     #solver-message.error { color:#ad4940; }
     #solver-progress { font-family:Consolas,"Microsoft YaHei",monospace; color:var(--muted); font-size:11px; margin-top:7px; }
+    .solve-history { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+    .solve-history-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; font-size:12px; font-weight:600; color:var(--ink); }
+    .solve-history-head .small-btn { font-size:11px; padding:4px 9px; color:var(--muted); }
+    .solve-history-table-wrap { overflow-x:auto; }
+    .solve-history-table { width:100%; border-collapse:collapse; font-size:12px; }
+    .solve-history-table th,.solve-history-table td { padding:7px 10px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .solve-history-table th { color:var(--muted); font-weight:500; font-size:11px; background:#fafbf7; }
+    .solve-history-table td { font-family:Consolas,"Microsoft YaHei",monospace; }
+    .solve-history-table tr:last-child td { border-bottom:0; }
+    .solve-history-table tr.current-run td { background:#f3f8f3; }
+    .solve-history-table .status-ok { color:var(--accent); font-weight:600; }
+    .solve-history-table .status-fail { color:#ad4940; }
+    .solve-history-table .row-replay { font-size:11px; padding:3px 9px; border-radius:6px; font-family:"Segoe UI","Microsoft YaHei",sans-serif; }
     .solver-badge { color:var(--accent); background:var(--soft); border-radius:20px; padding:6px 10px; font-size:11px; white-space:nowrap; }
     footer { display:flex; justify-content:space-between; gap:15px; padding-top:20px; font-size:10px; color:var(--muted); }
     @media(max-width:1000px) { .shell { padding:0 20px 22px; } main { grid-template-columns:minmax(0,1fr) 290px; } .side { padding:21px 17px; } .net-section { padding:17px; } .net { grid-template-columns:repeat(4,33px); grid-template-rows:repeat(3,33px); } }
@@ -134,7 +150,7 @@
         <div class="divider"></div>
         <div class="section-title" style="margin-bottom:10px"><h2>动画速度</h2><span class="hint">每次面转动</span></div>
         <div class="speed"><input id="speed" aria-label="动画速度" type="range" min="0.5" max="2.5" step="0.25" value="1"><output id="speed-value">1.0×</output></div>
-        <div class="tools"><button id="scramble">随机打乱</button><button id="undo">撤销一步</button><button id="restore">逆序复原</button><button id="reset" class="quiet">重置魔方</button></div>
+        <div class="tools"><button id="scramble">随机打乱</button><button id="undo">撤销一步</button><button id="restore">逆序复原</button><button id="reset" class="quiet">重置魔方</button><button id="return-scramble" class="wide" disabled title="回到上次打乱的状态，便于修改 w 后重复求解对比">回到原打乱态</button></div>
         <div class="scramble-config"><label for="scramble-length">打乱动作数</label><input id="scramble-length" type="number" min="1" max="5000" value="12"></div>
       </div>
       <div class="net-section"><div class="net-copy">六面展开<br>U 上 · D 下<br>F 前 · B 后<br>R 右 · L 左</div><div id="net" class="net" aria-label="六面颜色展开图"></div></div>
@@ -147,11 +163,20 @@
     <div class="solver-form" style="margin-top:15px">
       <label class="budget-field" for="solve-seconds">最长搜索时间（秒）<input id="solve-seconds" type="number" min="0.1" max="60" step="0.1" value="15"></label>
       <label class="budget-field" for="solve-expansions">最多搜索状态数<input id="solve-expansions" type="number" min="1" max="300000" step="1" value="20000"></label>
-      <label class="budget-field" for="solve-weight">启发式权重<input id="solve-weight" type="number" min="0" max="25" step="0.1" value="1.5"></label>
-      <div class="solver-actions"><button id="solve" class="primary" disabled>求解当前状态</button><button id="cancel-solve" hidden>取消搜索</button><button id="refresh-service" class="quiet" hidden>重新连接</button></div>
+      <label class="budget-field" for="solve-weight">启发式权重 (w)<input id="solve-weight" type="number" min="0" max="25" step="0.1" value="1.5"></label>
+      <div class="solver-actions"><button id="solver-return-scramble" disabled title="回到上次打乱的状态，便于修改 w 后重新求解对比">回到原打乱态</button><button id="solve" class="primary" disabled>求解当前状态</button><button id="cancel-solve" hidden>取消搜索</button><button id="refresh-service" class="quiet" hidden>重新连接</button></div>
     </div>
     <div id="solver-message" role="status" aria-live="polite">连接成功后即可求解。</div>
     <div id="solver-progress" aria-live="off" hidden></div>
+    <div id="solve-history-wrap" class="solve-history" hidden>
+      <div class="solve-history-head"><span id="solve-history-title">同打乱态 · 不同 w 求解对比</span><button id="clear-history" class="quiet small-btn">清空记录</button></div>
+      <div class="solve-history-table-wrap">
+        <table class="solve-history-table" aria-label="不同启发式权重 w 的求解对比">
+          <thead><tr><th>权重 w</th><th>结果</th><th>步数</th><th>搜索状态数</th><th>生成状态数</th><th>耗时</th><th>操作</th></tr></thead>
+          <tbody id="solve-history-body"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
   <section class="panel replay" aria-label="动作序列回放">
     <div class="replay-head"><h2>动作序列回放</h2><span id="source">手动动作演示</span></div>
@@ -185,19 +210,110 @@
   const apply = (value,move) => boot.permutations[boot.allowedMoves.indexOf(move)].map(i => value[i]);
   const applyMany = (value,moves) => moves.reduce((result,move) => apply(result,move),value.slice());
   const inverse = move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0,-1) : move+"'";
+  const isSolvedState = value => value.every((color,i) => color===boot.solved[i]);
+  const stateKeyOf = value => value.join(',');
+  const formatWeight = value => Number(Number(value).toFixed(3)).toString();
   let state = boot.solved.slice(), origin = state.slice(), scrambleMoves = [], sequence = [], cursor = 0;
+  let savedScramble = [], savedScrambleState = null, savedScrambleKey = '', savedScrambleLabel = '';
+  let solveHistory = [], solveHistoryKey = '', activeHistoryId = null, nextHistoryId = 1, weightPreset = false;
   let metadata = {}, animation = null, playing = false, lastMove = null, playWaiters = [];
   let solveLocked=false, solveGeneration=0, activeJobId=null, cancelRequested=false, serviceStatus=null;
   let yaw = -0.62, pitch = 0.48, zoom = 1, pointer = null, dirty = true;
   const canvas = $('cube'), ctx = canvas.getContext('2d');
   const faceButtons = [], cells = [];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isAtSavedScramble = () => !!savedScrambleState && !animation && !playing && state.every((color,i) => color===savedScrambleState[i]);
   function message(value,error=false) { $('message').textContent=value; $('message').classList.toggle('error',error); }
   function safeAction(fn) { try { fn(); } catch(error) { message(error.message,true); } }
   function completePlay(reason) { for (const resolve of playWaiters.splice(0)) resolve({reason,state:state.slice(),cursor}); }
+  function haltAnimation() { playing=false; animation=null; completePlay('paused'); }
   function stop() { playing=false; if(!animation)completePlay('paused'); syncControls(); }
   function getEpisode() { return {format:'malecns-cube-episode-v1',scramble:scrambleMoves.slice(),moves:sequence.slice(),metadata:JSON.parse(JSON.stringify(metadata))}; }
   function getAppliedMoves() { return [...scrambleMoves,...sequence.slice(0,cursor)]; }
+  function renderSolveHistory() {
+    const wrap=$('solve-history-wrap'), tbody=$('solve-history-body');
+    if(!wrap || !tbody)return;
+    if(!solveHistory.length) { wrap.hidden=true; tbody.replaceChildren(); return; }
+    wrap.hidden=false;
+    $('solve-history-title').textContent=`同打乱态（${savedScramble.length} 步打乱）· 不同 w 求解对比（共 ${solveHistory.length} 次）`;
+    const fragment=document.createDocumentFragment();
+    for(const entry of solveHistory) {
+      const tr=document.createElement('tr');
+      if(entry.id===activeHistoryId) tr.className='current-run';
+      const tdW=document.createElement('td'); tdW.textContent=`w = ${formatWeight(entry.weight)}`;
+      const tdStatus=document.createElement('td');
+      tdStatus.textContent=entry.solved?'已复原':(/time|expansion|budget/i.test(entry.reason)?'预算耗尽':'未找到解');
+      tdStatus.className=entry.solved?'status-ok':'status-fail';
+      const tdSteps=document.createElement('td'); tdSteps.textContent=entry.solved?`${entry.steps} 步`:'—';
+      const tdExpanded=document.createElement('td'); tdExpanded.textContent=entry.expanded.toLocaleString();
+      const tdGenerated=document.createElement('td'); tdGenerated.textContent=entry.generated.toLocaleString();
+      const tdSeconds=document.createElement('td'); tdSeconds.textContent=`${entry.seconds.toFixed(2)} 秒`;
+      const tdAction=document.createElement('td');
+      if(entry.solved && entry.episode) {
+        const btn=document.createElement('button');
+        btn.type='button'; btn.className='row-replay'; btn.textContent='回放'; btn.disabled=solveLocked;
+        btn.addEventListener('click',()=>safeAction(()=>replayHistoryEntry(entry)));
+        tdAction.append(btn);
+      } else tdAction.textContent='—';
+      tr.append(tdW,tdStatus,tdSteps,tdExpanded,tdGenerated,tdSeconds,tdAction);
+      fragment.append(tr);
+    }
+    tbody.replaceChildren(fragment);
+  }
+  function rememberScramble(moves,label='') {
+    const clean=parse(moves ?? []);
+    if(!clean.length)return false;
+    const targetState=applyMany(boot.solved,clean);
+    if(isSolvedState(targetState))return false;
+    const key=stateKeyOf(targetState);
+    const changed=key!==savedScrambleKey;
+    savedScramble=clean; savedScrambleState=targetState; savedScrambleKey=key;
+    if(changed || !savedScrambleLabel) savedScrambleLabel=label || `打乱 ${clean.length} 步`;
+    if(changed && solveHistoryKey && solveHistoryKey!==key) {
+      solveHistory=[]; solveHistoryKey=''; activeHistoryId=null; renderSolveHistory();
+    }
+    return true;
+  }
+  function recordSolveHistory(submittedState,historyMoves,weight,result,episode) {
+    if(isSolvedState(submittedState))return null;
+    rememberScramble(historyMoves);
+    const key=stateKeyOf(submittedState);
+    if(solveHistoryKey!==key) { solveHistory=[]; solveHistoryKey=key; }
+    const entry={
+      id:nextHistoryId++, weight, solved:!!result.solved,
+      steps:episode?episode.moves.length:0,
+      expanded:Number(result.expanded) || 0,
+      generated:Number(result.generated) || 0,
+      seconds:Number(result.seconds) || 0,
+      reason:String(result.reason ?? ''),
+      episode:episode?JSON.parse(JSON.stringify(episode)):null,
+    };
+    solveHistory.push(entry); activeHistoryId=entry.id; renderSolveHistory();
+    return entry;
+  }
+  function replayHistoryEntry(entry) {
+    if(solveLocked) throw new Error('请等待求解结束或取消搜索后再回放。');
+    if(!entry?.episode)return;
+    haltAnimation();
+    if(boot.service===true) ++solveGeneration;
+    activeHistoryId=entry.id;
+    loadEpisode(entry.episode,true);
+    renderSolveHistory();
+    renderProgress({expanded:entry.expanded,generated:entry.generated,seconds:entry.seconds});
+    solverMessage(`正在回放 w = ${formatWeight(entry.weight)} 的复原路径（${entry.steps} 步 · 用时 ${entry.seconds.toFixed(2)} 秒）。`);
+    if(entry.episode.moves.length) void play(undefined,true);
+  }
+  function returnToScramble() {
+    if(solveLocked) throw new Error('请等待求解结束或取消搜索后再改变魔方。');
+    if(!savedScramble.length || !savedScrambleState) throw new Error('还没有可返回的打乱状态。');
+    haltAnimation();
+    if(boot.service===true) ++solveGeneration;
+    activeHistoryId=null;
+    loadEpisode({scramble:savedScramble.slice(),moves:[],metadata:{source:'manual/demo',label:savedScrambleLabel || `原打乱态（${savedScramble.length} 步）`}},true);
+    renderSolveHistory();
+    message(`已回到原打乱状态（${savedScramble.length} 步打乱）。`);
+    if(boot.service===true) solverMessage(`已回到原打乱状态（${savedScramble.length} 步打乱），可修改启发式权重 w 后再次求解对比。`);
+  }
   function clearSolverResult() {
     if(boot.service!==true || solveLocked)return;
     ++solveGeneration;
@@ -212,6 +328,7 @@
     if(preserveSolver!==true)clearSolverResult();
     stop(); scrambleMoves=nextScramble; sequence=nextMoves;
     origin=applyMany(boot.solved,scrambleMoves); state=origin.slice(); cursor=0; lastMove=null;
+    if(scrambleMoves.length && !isSolvedState(origin)) rememberScramble(scrambleMoves);
     metadata=JSON.parse(JSON.stringify(episode.metadata ?? {source:'manual/demo',label:'手动动作演示'}));
     $('sequence-input').value=sequence.join(' '); dirty=true; update();
     message(scrambleMoves.length ? `初始打乱：${scrambleMoves.join(' ')}。可逐步查看后续 ${sequence.length} 个动作。` : '旋转一个面，或加载一段动作序列开始探索。');
@@ -221,6 +338,15 @@
     const busy=!!animation || playing || solveLocked;
     for (const button of faceButtons) button.disabled=busy;
     for (const id of ['scramble','reset','restore','load-sequence','import','replay']) $(id).disabled=busy;
+    const canReturnScramble=savedScramble.length>0 && !solveLocked && !isAtSavedScramble();
+    const emphasizeReturn=canReturnScramble && isSolvedState(state);
+    for (const id of ['return-scramble','solver-return-scramble']) {
+      const btn=$(id); if(!btn)continue;
+      btn.disabled=!canReturnScramble;
+      btn.classList.toggle('accent-soft',emphasizeReturn);
+    }
+    for (const btn of $('solve-history-body')?.querySelectorAll('button.row-replay') ?? []) btn.disabled=solveLocked;
+    if($('clear-history')) $('clear-history').disabled=solveLocked;
     $('undo').disabled=busy || cursor===0; $('previous').disabled=busy || cursor===0;
     $('next').disabled=busy || cursor>=sequence.length;
     $('play').disabled=solveLocked || (!sequence.length && !playing) || (!!animation && !playing);
@@ -329,7 +455,7 @@
       const budget=status.default_budget ?? {};
       if(Number.isFinite(budget.max_seconds)) $('solve-seconds').value=budget.max_seconds;
       if(Number.isFinite(budget.max_expansions)) $('solve-expansions').value=budget.max_expansions;
-      if(Number.isFinite(budget.heuristic_weight)) $('solve-weight').value=budget.heuristic_weight;
+      if(!weightPreset && Number.isFinite(budget.heuristic_weight)) $('solve-weight').value=budget.heuristic_weight;
       $('service-status').textContent=status.ready?'模型已就绪':'模型尚未就绪';
       $('refresh-service').hidden=!!status.ready;
       solverMessage(status.ready?'可以随机打乱、手动转动，或导入回放，再求解当前状态。':'模型尚未就绪，请检查本地服务后重新连接。',!status.ready);
@@ -388,6 +514,7 @@
       if(generation!==solveGeneration)return;
       if(cancelRequested) { solverMessage('已取消，魔方状态已保留。');return; }
       const history=parse(getAppliedMoves()),submittedState=state.slice();
+      if(!isSolvedState(submittedState)) rememberScramble(history,savedScrambleKey===stateKeyOf(submittedState)?savedScrambleLabel:`求解前打乱 ${history.length} 步`);
       const accepted=await requestJson('/api/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scramble:history,max_seconds:maxSeconds,max_expansions:maxExpansions,heuristic_weight:heuristicWeight})});
       if(generation!==solveGeneration)return;
       if(typeof accepted.job_id!=='string' || !accepted.job_id) throw new Error('本地服务未返回有效的搜索任务。');
@@ -405,16 +532,21 @@
         if(job.status==='failed') throw new Error(String(job.error ?? '搜索任务执行失败。'));
         if(job.status!=='completed' || !job.result) throw new Error('本地服务返回了无效的搜索结果。');
         const result=job.result;
-        if(!result.solved) { solverMessage(searchFailure(result.reason));return; }
+        if(!result.solved) {
+          recordSolveHistory(submittedState,history,heuristicWeight,result,null);
+          solverMessage(`w = ${formatWeight(heuristicWeight)} · ${searchFailure(result.reason)}`);
+          return;
+        }
         const episode=validateSolution(result,submittedState);
+        recordSolveHistory(submittedState,history,heuristicWeight,result,episode);
         solveLocked=false; syncControls(); loadEpisode(episode,true);
-        const summary=`已找到 ${episode.moves.length} 步复原路径 · 用时 ${Number(result.seconds || 0).toFixed(2)} 秒`;
+        const summary=`w = ${formatWeight(heuristicWeight)} · 已找到 ${episode.moves.length} 步复原路径 · 用时 ${Number(result.seconds || 0).toFixed(2)} 秒 · 搜索 ${Number(result.expanded || 0).toLocaleString()} 态`;
         solverMessage(`${summary}${episode.moves.length?' · 正在播放。':' · 魔方已经复原。'}`);
         if(episode.moves.length) {
           const replayMetadata=metadata;
           void play(undefined,true).then(playResult=>{
             if(generation!==solveGeneration || metadata!==replayMetadata)return;
-            if(playResult.reason==='finished' && state.every((value,i)=>value===boot.solved[i])) solverMessage(`${summary} · 魔方已复原。`);
+            if(playResult.reason==='finished' && state.every((value,i)=>value===boot.solved[i])) solverMessage(`${summary} · 魔方已复原，可点“回到原打乱态”对比不同 w。`);
             else if(playResult.reason==='paused') solverMessage(`${summary} · 回放已暂停，可以继续播放。`);
           });
         }
@@ -521,7 +653,17 @@
   canvas.addEventListener('wheel',event=>{event.preventDefault();zoom=Math.max(.6,Math.min(1.6,zoom*Math.exp(-event.deltaY*.001)));dirty=true;},{passive:false});
   $('camera-reset').addEventListener('click',()=>{yaw=-.62;pitch=.48;zoom=1;dirty=true;});
   $('speed').addEventListener('input',()=>$('speed-value').textContent=`${Number($('speed').value).toFixed(2).replace(/0$/,'')}×`);
-  $('reset').addEventListener('click',()=>safeAction(()=>loadEpisode({scramble:[],moves:[],metadata:{source:'manual/demo',label:'手动动作演示'}})));
+  $('reset').addEventListener('click',()=>safeAction(()=>{
+    if(!isSolvedState(state)) { const hist=getAppliedMoves(); if(hist.length) rememberScramble(hist,`重置前打乱 ${hist.length} 步`); }
+    loadEpisode({scramble:[],moves:[],metadata:{source:'manual/demo',label:'手动动作演示'}});
+  }));
+  $('return-scramble').addEventListener('click',()=>safeAction(returnToScramble));
+  $('solver-return-scramble').addEventListener('click',()=>safeAction(returnToScramble));
+  $('clear-history').addEventListener('click',()=>{
+    if(solveLocked)return;
+    solveHistory=[]; solveHistoryKey=''; activeHistoryId=null; renderSolveHistory();
+  });
+  $('solve-weight').addEventListener('input',()=>{ weightPreset=true; });
   $('undo').addEventListener('click',backward);$('previous').addEventListener('click',backward);$('next').addEventListener('click',step);
   $('play').addEventListener('click',()=>safeAction(()=>playing?stop():play()));
   $('replay').addEventListener('click',()=>safeAction(()=>{clearSolverResult();state=origin.slice();cursor=0;lastMove=null;dirty=true;update();play();}));
@@ -530,6 +672,7 @@
     const count=Number($('scramble-length').value);
     if(!Number.isInteger(count) || count<1 || count>5000)throw new Error('打乱动作数应为 1 至 5000 的整数。');
     const random=[];for(let i=0;i<count;i++){let move;do{move=boot.allowedMoves[Math.floor(Math.random()*18)];}while(i && move[0]===random[i-1][0]);random.push(move);}
+    rememberScramble(random,`随机打乱 ${count} 步`);
     if(count>30) {
       loadEpisode({scramble:random,moves:[],metadata:{source:'manual/demo',label:`随机打乱 ${count} 步`}});
       message(`已一步到位生成 ${count} 步随机打乱状态，可直接点击求解。`);
@@ -540,6 +683,7 @@
   $('restore').addEventListener('click',()=>safeAction(()=>{
     const history=[...scrambleMoves,...sequence.slice(0,cursor)];
     if(!history.length){message('魔方已经处于初始复原态。');return;}
+    if(!isSolvedState(state)) rememberScramble(history,savedScrambleKey===stateKeyOf(state)?savedScrambleLabel:`打乱 ${history.length} 步`);
     loadEpisode({scramble:history,moves:history.slice().reverse().map(inverse),metadata:{source:'manual/demo',label:'逆序复原演示'}});play();
   }));
   $('import').addEventListener('click',()=>$('file-input').click());
@@ -560,15 +704,17 @@
   $('solve').addEventListener('click',()=>{void solveCurrent();});
   $('cancel-solve').addEventListener('click',()=>{void cancelCurrentSolve();});
   $('refresh-service').addEventListener('click',()=>{void refreshService();});
-  window.cubeDemo=Object.freeze({loadEpisode,getState:()=>state.slice(),getEpisode,getAppliedMoves,play,pause:stop,step,
-    solveCurrent,cancelSolve:cancelCurrentSolve,getSolverState:()=>({busy:solveLocked,jobId:activeJobId,cancelRequested}),
+  window.cubeDemo=Object.freeze({loadEpisode,getState:()=>state.slice(),getEpisode,getAppliedMoves,
+    getSavedScramble:()=>savedScramble.slice(),returnToScramble,getSolveHistory:()=>solveHistory.map(({episode,...rest})=>rest),
+    play,pause:stop,step,solveCurrent,cancelSolve:cancelCurrentSolve,
+    getSolverState:()=>({busy:solveLocked,jobId:activeJobId,cancelRequested}),
     reset:()=>loadEpisode({scramble:[],moves:[],metadata:{source:'manual/demo',label:'手动动作演示'}})});
   loadEpisode(boot.episode);resize();requestAnimationFrame(frame);
   if(boot.service===true) {
     $('solver-panel').hidden=false; $('scramble-length').value=4;
     $('embodied-link').hidden=false;
     $('embodied-link').addEventListener('click',()=>{
-      try { sessionStorage.setItem('malecns-episode-handoff',JSON.stringify({episode:getEpisode(),cursor})); } catch {}
+      try { sessionStorage.setItem('malecns-episode-handoff',JSON.stringify({episode:getEpisode(),cursor,savedScramble:savedScramble.slice(),savedScrambleLabel,weight:Number($('solve-weight').value)})); } catch {}
     });
     try {
       const handoff=sessionStorage.getItem('malecns-episode-handoff');
@@ -580,6 +726,13 @@
           if(Number.isInteger(parsed.cursor) && parsed.cursor>0 && parsed.cursor<=sequence.length) {
             cursor=parsed.cursor; state=applyMany(origin,sequence.slice(0,cursor)); lastMove=sequence[cursor-1]; dirty=true; update();
           }
+        }
+        if(Array.isArray(parsed?.savedScramble) && parsed.savedScramble.length) {
+          rememberScramble(parsed.savedScramble,String(parsed.savedScrambleLabel ?? ''));
+          syncControls();
+        }
+        if(Number.isFinite(parsed?.weight) && parsed.weight>=0 && parsed.weight<=25) {
+          $('solve-weight').value=parsed.weight; weightPreset=true;
         }
       }
     } catch {}

@@ -89,7 +89,9 @@
     .step-input:focus { border-color: rgba(56, 189, 248, 0.55); }
     .step-input::-webkit-inner-spin-button,
     .step-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .weight-input { width: 48px; }
     .unit-label { font-size: 11px; color: var(--muted); margin: 0 2px 0 -2px; }
+    .w-label { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; margin-right: -1px; }
 
     .control-pill button {
       height: 28px; padding: 0 12px;
@@ -120,6 +122,14 @@
       border-color: rgba(244, 63, 94, 0.45);
       color: #fda4af;
     }
+    .control-pill button.accent-btn {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.42);
+      color: #7dd3fc;
+    }
+    .control-pill button.accent-btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.26);
+    }
     .control-pill button.icon-btn { width: 28px; padding: 0; font-size: 12px; }
     .control-pill button.text-btn {
       background: transparent; color: var(--muted); padding: 0 8px; font-family: Consolas, "Microsoft YaHei", sans-serif;
@@ -131,7 +141,7 @@
     .status-text {
       font-size: 12px; color: var(--muted); padding: 0 6px;
       font-variant-numeric: tabular-nums;
-      max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+      max-width: 300px; overflow: hidden; text-overflow: ellipsis;
     }
     .status-text.active { color: #7dd3fc; }
     .status-text.error { color: #fda4af; }
@@ -172,8 +182,13 @@
 
     <span class="sep"></span>
 
+    <span id="weight-group" class="pill-group" hidden>
+      <span class="w-label">w</span>
+      <input id="solve-weight" class="step-input weight-input" type="number" min="0" max="25" step="0.5" value="15" title="启发式权重 w（0～25）">
+    </span>
     <button id="solve" class="primary" disabled>求解</button>
     <button id="cancel-solve" class="danger" hidden>取消</button>
+    <button id="return-scramble" class="accent-btn" hidden title="回到上次打乱的状态，便于调整 w 后重新求解对比">回打乱</button>
 
     <div id="playback-group" class="pill-group" hidden>
       <button id="play" class="icon-btn" title="播放 / 暂停">▶</button>
@@ -302,13 +317,20 @@
     const applyMany = (value, moves) => moves.reduce((res, mv) => apply(res, mv), value.slice());
     const inverse = move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : move + "'";
 
+    const isSolvedState = value => value.every((c, i) => c === boot.solved[i]);
+    const stateKeyOf = value => value.join(',');
+    const formatWeight = value => Number(Number(value).toFixed(3)).toString();
+
     let state = boot.solved.slice(), origin = state.slice(), scrambleMoves = [], sequence = [], cursor = 0;
+    let savedScramble = [], savedScrambleState = null, savedScrambleKey = '', savedScrambleLabel = '';
+    let weightPreset = false, lastSolveSummary = '';
     let metadata = {}, animation = null, playing = false, lastMove = null, playWaiters = [];
     let solveLocked = false, solveGeneration = 0, activeJobId = null, cancelRequested = false, serviceStatus = null;
     let celebrateUntil = 0;
     let episodeUsesBrain = false;
     const SPEED_STEPS = [1, 1.5, 2.5];
     let speedIndex = 0;
+    const isAtSavedScramble = () => !!savedScrambleState && !animation && !playing && state.every((c, i) => c === savedScrambleState[i]);
 
     // ===================== Neural Anatomy & Live Trace State =====================
     let anatomy = null;
@@ -360,16 +382,17 @@
     const flyCanvas = $('fly-canvas');
     const glFly = flyCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
 
-    const CUBE_CENTER = [0.22, -0.94, 0.54];
+    const CUBE_CENTER = [0.22, -0.955, 0.58];
     const CUBIE_STEP = 0.25;
-    const FLOOR_Y = CUBE_CENTER[1] - 1.5 * CUBIE_STEP - 0.015; // -1.33
+    const CUBE_HALF = CUBIE_STEP * 1.5; // 0.375
+    const FLOOR_Y = CUBE_CENTER[1] - CUBE_HALF - 0.008; // -1.338
 
-    // Wide heroic 3/4 view matching reference video framing (entire 3D grid platform + fly + compact cube)
-    let flyYaw = -0.76, flyPitch = 0.44, flyZoom = 1.0, flyAutoOrbit = false, flyDragging = false;
+    // Heroic 3/4 view showcasing the sculpted Drosophila, iridescent wings, and Rubik's cube
+    let flyYaw = -0.74, flyPitch = 0.40, flyZoom = 1.0, flyAutoOrbit = false, flyDragging = false;
 
-    // Dynamic mesh builder for lit 3D triangles [x,y,z, nx,ny,nz, r,g,b, a]
+    // Dynamic mesh builder for lit 3D triangles [x,y,z, nx,ny,nz, r,g,b, a, mat] (11 floats / vertex)
     class MeshBuilder {
-      constructor(capacityFloats = 160000) {
+      constructor(capacityFloats = 320000) {
         this.data = new Float32Array(capacityFloats);
         this.offset = 0;
       }
@@ -380,31 +403,48 @@
         next.set(this.data);
         this.data = next;
       }
-      pushVert(p, n, c, a = 1.0) {
+      pushVert(p, n, c, a = 1.0, mat = 0.0) {
         const o = this.offset;
         this.data[o] = p[0]; this.data[o + 1] = p[1]; this.data[o + 2] = p[2];
         this.data[o + 3] = n[0]; this.data[o + 4] = n[1]; this.data[o + 5] = n[2];
         this.data[o + 6] = c[0]; this.data[o + 7] = c[1]; this.data[o + 8] = c[2];
         this.data[o + 9] = a;
-        this.offset = o + 10;
+        this.data[o + 10] = mat;
+        this.offset = o + 11;
       }
-      addTri(p0, p1, p2, n0, n1, n2, c, a = 1.0) {
-        this.ensure(30);
-        this.pushVert(p0, n0, c, a);
-        this.pushVert(p1, n1, c, a);
-        this.pushVert(p2, n2, c, a);
+      addTri(p0, p1, p2, n0, n1, n2, c, a = 1.0, mat = 0.0) {
+        this.ensure(33);
+        this.pushVert(p0, n0, c, a, mat);
+        this.pushVert(p1, n1, c, a, mat);
+        this.pushVert(p2, n2, c, a, mat);
       }
-      addQuad(p0, p1, p2, p3, normal, c, a = 1.0) {
-        this.ensure(60);
-        this.pushVert(p0, normal, c, a);
-        this.pushVert(p1, normal, c, a);
-        this.pushVert(p2, normal, c, a);
-        this.pushVert(p0, normal, c, a);
-        this.pushVert(p2, normal, c, a);
-        this.pushVert(p3, normal, c, a);
+      addQuad(p0, p1, p2, p3, normal, c, a = 1.0, mat = 0.0) {
+        this.ensure(66);
+        this.pushVert(p0, normal, c, a, mat);
+        this.pushVert(p1, normal, c, a, mat);
+        this.pushVert(p2, normal, c, a, mat);
+        this.pushVert(p0, normal, c, a, mat);
+        this.pushVert(p2, normal, c, a, mat);
+        this.pushVert(p3, normal, c, a, mat);
+      }
+      addShadowDisc(cx, cz, rx, rz, alpha = 0.42, segs = 20) {
+        const y = FLOOR_Y + 0.0025;
+        const center = [cx, y, cz];
+        const up = [0, 1, 0];
+        const dark = [0.01, 0.02, 0.04];
+        for (let i = 0; i < segs; i++) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = [cx + Math.cos(t0) * rx, y, cz + Math.sin(t0) * rz];
+          const p1 = [cx + Math.cos(t1) * rx, y, cz + Math.sin(t1) * rz];
+          this.ensure(33);
+          this.pushVert(center, up, dark, alpha, 5.0);
+          this.pushVert(p0, up, dark, 0.0, 5.0);
+          this.pushVert(p1, up, dark, 0.0, 5.0);
+        }
       }
       // Tapered 3D limb/capsule segment between joints A and B
-      addLimb(a, b, rA, rB, colorA, colorB, sides = 8, alpha = 1.0) {
+      addLimb(a, b, rA, rB, colorA, colorB, sides = 10, alpha = 1.0, mat = 0.0) {
         const axis = vSub(b, a);
         const len = vLen(axis);
         if (len < 1e-5) return;
@@ -423,17 +463,75 @@
           const p01 = vAdd(a, vScale(n1, rA));
           const p11 = vAdd(b, vScale(n1, rB));
           const p10 = vAdd(b, vScale(n0, rB));
-          this.ensure(60);
-          this.pushVert(p00, n0, colorA, alpha);
-          this.pushVert(p01, n1, colorA, alpha);
-          this.pushVert(p11, n1, colorB, alpha);
-          this.pushVert(p00, n0, colorA, alpha);
-          this.pushVert(p11, n1, colorB, alpha);
-          this.pushVert(p10, n0, colorB, alpha);
+          this.ensure(66);
+          this.pushVert(p00, n0, colorA, alpha, mat);
+          this.pushVert(p01, n1, colorA, alpha, mat);
+          this.pushVert(p11, n1, colorB, alpha, mat);
+          this.pushVert(p00, n0, colorA, alpha, mat);
+          this.pushVert(p11, n1, colorB, alpha, mat);
+          this.pushVert(p10, n0, colorB, alpha, mat);
         }
       }
-      // Sculpted ellipsoid with local basis [right, up, forward] and optional dorsal-ventral shading
-      addEllipsoid(center, radii, basisR, basisU, basisF, colorTop, colorBot, stacks = 9, slices = 14, alpha = 1.0, stripeFn = null) {
+      // Multi-station sculpted tube with smooth parallel-transport frames (for muscular legs, bristles, veins)
+      addSculptedTube(pts, radii, colors, sides = 10, alpha = 1.0, mat = 0.0, capEnd = false) {
+        const n = pts.length;
+        if (n < 2) return;
+        const tangents = [];
+        for (let i = 0; i < n; i++) {
+          const prev = pts[Math.max(0, i - 1)];
+          const next = pts[Math.min(n - 1, i + 1)];
+          tangents.push(vNorm(vSub(next, prev)));
+        }
+        const ref0 = Math.abs(tangents[0][1]) < 0.90 ? [0, 1, 0] : [1, 0, 0];
+        let u = vNorm(vCross(tangents[0], ref0));
+        let v = vCross(tangents[0], u);
+        const rings = [];
+        for (let i = 0; i < n; i++) {
+          if (i > 0) {
+            const t = tangents[i];
+            const proj = vSub(u, vScale(t, vDot(u, t)));
+            u = vLen(proj) > 1e-4 ? vNorm(proj) : vNorm(vCross(t, Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+            v = vCross(t, u);
+          }
+          const ring = [];
+          const rad = radii[i];
+          const col = colors[i];
+          for (let j = 0; j < sides; j++) {
+            const ang = (j / sides) * Math.PI * 2;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            const norm = [u[0] * ca + v[0] * sa, u[1] * ca + v[1] * sa, u[2] * ca + v[2] * sa];
+            ring.push({ p: vAdd(pts[i], vScale(norm, rad)), n: norm, c: col });
+          }
+          rings.push(ring);
+        }
+        for (let i = 0; i < n - 1; i++) {
+          const r0 = rings[i], r1 = rings[i + 1];
+          for (let j = 0; j < sides; j++) {
+            const jn = (j + 1) % sides;
+            const a = r0[j], b = r0[jn], c = r1[jn], d = r1[j];
+            this.ensure(66);
+            this.pushVert(a.p, a.n, a.c, alpha, mat);
+            this.pushVert(b.p, b.n, b.c, alpha, mat);
+            this.pushVert(c.p, c.n, c.c, alpha, mat);
+            this.pushVert(a.p, a.n, a.c, alpha, mat);
+            this.pushVert(c.p, c.n, c.c, alpha, mat);
+            this.pushVert(d.p, d.n, d.c, alpha, mat);
+          }
+        }
+        if (capEnd) {
+          const last = rings[n - 1];
+          const tip = vAdd(pts[n - 1], vScale(tangents[n - 1], radii[n - 1] * 0.65));
+          for (let j = 0; j < sides; j++) {
+            const jn = (j + 1) % sides;
+            this.ensure(33);
+            this.pushVert(last[j].p, last[j].n, last[j].c, alpha, mat);
+            this.pushVert(last[jn].p, last[jn].n, last[jn].c, alpha, mat);
+            this.pushVert(tip, tangents[n - 1], colors[n - 1], alpha, mat);
+          }
+        }
+      }
+      // Sculpted ellipsoid with local basis [right, up, forward], optional surface shading & subtle deformation
+      addEllipsoid(center, radii, basisR, basisU, basisF, colorTop, colorBot, stacks = 12, slices = 18, alpha = 1.0, stripeFn = null, mat = 0.0, deformFn = null) {
         for (let i = 0; i < stacks; i++) {
           const v0 = i / stacks, v1 = (i + 1) / stacks;
           const phi0 = (v0 - 0.5) * Math.PI, phi1 = (v1 - 0.5) * Math.PI;
@@ -444,7 +542,9 @@
             const th1 = ((j + 1) / slices) * Math.PI * 2;
             const evalPt = (cp, sp, th) => {
               const lx = cp * Math.cos(th), ly = sp, lz = cp * Math.sin(th);
-              const px = lx * radii[0], py = ly * radii[1], pz = lz * radii[2];
+              let scale = 1.0;
+              if (deformFn) scale = deformFn(lx, ly, lz);
+              const px = lx * radii[0] * scale, py = ly * radii[1] * scale, pz = lz * radii[2] * scale;
               const worldPos = [
                 center[0] + basisR[0] * px + basisU[0] * py + basisF[0] * pz,
                 center[1] + basisR[1] * px + basisU[1] * py + basisF[1] * pz,
@@ -464,16 +564,42 @@
             const b = evalPt(cp0, sp0, th1);
             const c = evalPt(cp1, sp1, th1);
             const d = evalPt(cp1, sp1, th0);
-            this.ensure(60);
-            this.pushVert(a.p, a.n, a.c, alpha);
-            this.pushVert(b.p, b.n, b.c, alpha);
-            this.pushVert(c.p, c.n, c.c, alpha);
-            this.pushVert(a.p, a.n, a.c, alpha);
-            this.pushVert(c.p, c.n, c.c, alpha);
-            this.pushVert(d.p, d.n, d.c, alpha);
+            this.ensure(66);
+            this.pushVert(a.p, a.n, a.c, alpha, mat);
+            this.pushVert(b.p, b.n, b.c, alpha, mat);
+            this.pushVert(c.p, c.n, c.c, alpha, mat);
+            this.pushVert(a.p, a.n, a.c, alpha, mat);
+            this.pushVert(c.p, c.n, c.c, alpha, mat);
+            this.pushVert(d.p, d.n, d.c, alpha, mat);
           }
         }
       }
+    }
+
+    // Strict Cube & Floor Collision Avoidance so NO limb, knee, foot, or head can ever clip!
+    function pushOutsideCube(pt, margin = 0.024, preferUp = false) {
+      const rotPad = animation ? 0.068 * Math.sin(animation.progress * Math.PI) : 0.0;
+      const h = CUBE_HALF + margin + rotPad;
+      const dx = pt[0] - CUBE_CENTER[0];
+      const dy = pt[1] - CUBE_CENTER[1];
+      const dz = pt[2] - CUBE_CENTER[2];
+      const out = [pt[0], pt[1], pt[2]];
+      if (Math.abs(dx) < h && Math.abs(dy) < h && Math.abs(dz) < h) {
+        const px = h - Math.abs(dx);
+        const py = h - Math.abs(dy);
+        const pz = h - Math.abs(dz);
+        if (preferUp && py <= Math.min(px, pz) * 1.45 && dy > -h * 0.25) {
+          out[1] = CUBE_CENTER[1] + h;
+        } else if (px <= py && px <= pz) {
+          out[0] = CUBE_CENTER[0] + (dx >= 0 ? h : -h);
+        } else if (py <= px && py <= pz && dy >= 0) {
+          out[1] = CUBE_CENTER[1] + h;
+        } else {
+          out[2] = CUBE_CENTER[2] + (dz >= 0 ? h : -h);
+        }
+      }
+      out[1] = Math.max(FLOOR_Y + 0.008, out[1]);
+      return out;
     }
 
     // Analytical 2-bone 3D Inverse Kinematics for articulated insect femur + tibia
@@ -525,10 +651,11 @@
       }
     }
 
-    // Build Left-Pane GL Programs (Grid Lines + Lit Opaque/Translucent Meshes)
+    // Build Left-Pane GL Programs (Grid Lines + Multi-Material Studio/Iridescent Meshes)
     let flyPrograms = null;
-    const opaqueMesh = new MeshBuilder(240000);
-    const alphaMesh = new MeshBuilder(64000);
+    const shadowMesh = new MeshBuilder(24000);
+    const opaqueMesh = new MeshBuilder(360000);
+    const alphaMesh = new MeshBuilder(120000);
 
     function initFlyGL() {
       if (!glFly) return;
@@ -553,46 +680,109 @@
         attribute vec3 aPos;
         attribute vec3 aNorm;
         attribute vec4 aCol;
+        attribute float aMat;
         uniform mat4 uMVP;
         varying vec3 vPos;
         varying vec3 vNorm;
         varying vec4 vCol;
+        varying float vMat;
         void main() {
           vPos = aPos;
           vNorm = aNorm;
           vCol = aCol;
+          vMat = aMat;
           gl_Position = uMVP * vec4(aPos, 1.0);
         }
       `;
       const meshFS = `
-        precision mediump float;
+        precision highp float;
         varying vec3 vPos;
         varying vec3 vNorm;
         varying vec4 vCol;
+        varying float vMat;
         uniform vec3 uEye;
         void main() {
+          if (vMat > 4.5) {
+            gl_FragColor = vec4(vCol.rgb * vCol.a, vCol.a);
+            return;
+          }
           vec3 N = normalize(vNorm);
           vec3 V = normalize(uEye - vPos);
-          vec3 L1 = normalize(vec3(0.45, 0.82, 0.55));
-          vec3 L2 = normalize(vec3(-0.65, 0.35, -0.45));
-          float diff1 = max(dot(N, L1), 0.0);
+          if (vMat > 2.5 && vMat < 4.5 && dot(N, V) < 0.0) {
+            N = -N;
+          }
+          vec3 L1 = normalize(vec3(0.42, 0.85, 0.48));
+          vec3 L2 = normalize(vec3(-0.72, 0.40, -0.35));
+          vec3 L3 = normalize(vec3(-0.15, 0.35, -0.92));
+
+          float ndl1 = dot(N, L1);
+          float diff1 = max(ndl1, 0.0);
           float diff2 = max(dot(N, L2), 0.0);
-          vec3 H = normalize(L1 + V);
-          float spec = pow(max(dot(N, H), 0.0), 34.0);
-          float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-          vec3 ambient = vCol.rgb * 0.36;
-          vec3 lit = ambient
-                   + vCol.rgb * (diff1 * 0.68 + diff2 * 0.22)
-                   + vec3(1.0, 0.96, 0.90) * (spec * 0.24)
-                   + vec3(0.32, 0.68, 0.88) * (rim * 0.14);
-          gl_FragColor = vec4(lit * vCol.a, vCol.a);
+          float diff3 = max(dot(N, L3), 0.0);
+          float ndv = max(dot(N, V), 0.0);
+          float fresnel = pow(1.0 - ndv, 3.0);
+
+          vec3 H1 = normalize(L1 + V);
+          vec3 H2 = normalize(L2 + V);
+          vec3 lit;
+          float alpha = vCol.a;
+
+          if (vMat > 0.5 && vMat < 1.5) {
+            // Compound Eye: ruby-vermilion ommatidia micro-facet shimmer + wet dual specular
+            float wrap = max((ndl1 + 0.32) / 1.32, 0.0);
+            float f1 = cos(N.x * 92.0 + N.y * 54.0);
+            float f2 = cos(N.y * 106.0 - N.z * 60.0);
+            float f3 = cos(N.z * 92.0 - N.x * 54.0);
+            float facet = 0.89 + 0.11 * smoothstep(-0.2, 0.7, (f1 + f2 + f3) * 0.333);
+            float specSharp = pow(max(dot(N, H1), 0.0), 96.0);
+            float specBroad = pow(max(dot(N, H1), 0.0), 18.0);
+            float specFill = pow(max(dot(N, H2), 0.0), 42.0);
+            vec3 base = vCol.rgb * facet;
+            vec3 sss = vec3(0.88, 0.14, 0.08) * pow(1.0 - diff1, 2.0) * 0.18 * (0.4 + 0.6 * wrap);
+            lit = base * (0.28 + diff1 * 0.76 + diff2 * 0.24 + diff3 * 0.14)
+                + sss
+                + vec3(1.0, 0.94, 0.90) * (specSharp * 0.72 + specBroad * 0.16)
+                + vec3(0.65, 0.86, 1.0) * (specFill * 0.14 + fresnel * 0.18);
+          } else if (vMat > 1.5 && vMat < 2.5) {
+            // Rubik's Cube: clean satin engineering plastic
+            float spec = pow(max(dot(N, H1), 0.0), 48.0);
+            lit = vCol.rgb * (0.40 + diff1 * 0.64 + diff2 * 0.20 + diff3 * 0.10)
+                + vec3(1.0, 0.99, 0.97) * (spec * 0.22)
+                + vec3(0.35, 0.68, 0.92) * (fresnel * 0.08);
+          } else if (vMat > 2.5 && vMat < 3.5) {
+            // Iridescent Drosophila wing membrane: thin-film Fresnel cyan-violet-gold shimmer
+            float grazing = pow(1.0 - ndv, 2.0);
+            float phase = ndv * 5.2 + vPos.z * 2.4 + vPos.x * 1.8;
+            vec3 irid = 0.5 + 0.5 * cos(phase + vec3(0.0, 2.1, 4.2));
+            vec3 tint = mix(vec3(0.76, 0.88, 0.98), mix(vec3(0.84, 0.94, 1.0), irid, 0.44), grazing);
+            float specW = pow(max(dot(N, H1), 0.0), 72.0) + pow(max(dot(N, H2), 0.0), 48.0) * 0.48;
+            lit = tint * (0.48 + diff1 * 0.52 + diff2 * 0.26) + vec3(0.96, 0.99, 1.0) * (specW * 0.88);
+            alpha = clamp(vCol.a * (0.56 + 1.10 * grazing + specW * 0.68), 0.08, 0.76);
+          } else if (vMat > 3.5 && vMat < 4.5) {
+            // Wing veins: delicate sepia-amber venation
+            float specV = pow(max(dot(N, H1), 0.0), 28.0);
+            lit = vCol.rgb * (0.52 + diff1 * 0.55 + diff2 * 0.22) + vec3(0.95, 0.88, 0.78) * (specV * 0.22);
+          } else {
+            // Organic golden-amber Drosophila cuticle with warm SSS wrap & cool rim
+            float wrap = max((ndl1 + 0.30) / 1.30, 0.0);
+            float hemi = 0.5 + 0.5 * N.y;
+            vec3 ambCol = mix(vec3(0.20, 0.15, 0.14), vec3(0.36, 0.34, 0.34), hemi);
+            float specPrimary = pow(max(dot(N, H1), 0.0), 40.0);
+            float specSheen = pow(max(dot(N, H1), 0.0), 10.0);
+            vec3 warmSSS = vec3(0.92, 0.48, 0.14) * max(0.0, wrap - diff1) * 0.32;
+            lit = vCol.rgb * (ambCol + vec3(0.74, 0.70, 0.65) * diff1 + vec3(0.24, 0.30, 0.40) * diff2 + vec3(0.18, 0.24, 0.34) * diff3)
+                + warmSSS * (0.25 + 0.75 * vCol.r)
+                + vec3(1.0, 0.93, 0.82) * (specPrimary * 0.26 + specSheen * 0.06)
+                + vec3(0.44, 0.76, 0.96) * (fresnel * 0.18);
+          }
+          gl_FragColor = vec4(lit * alpha, alpha);
         }
       `;
 
       const lineProg = createProgram(glFly, lineVS, lineFS);
       const meshProg = createProgram(glFly, meshVS, meshFS);
 
-      // Finite 3D perspective grid platform matching the viral reference stage
+      // Finite 3D perspective blueprint grid platform
       const gridVerts = [];
       const cells = 18, step = 0.40, half = (cells * step) / 2; // [-3.6, +3.6]
       for (let idx = 0; idx <= cells; idx++) {
@@ -621,42 +811,44 @@
       };
     }
 
-    // Compute 3D Grip Targets on the Rubik's Cube for the Fruit Fly's Tarsi!
+    // Compute 3D Grip Targets strictly OUTSIDE the Rubik's Cube surface (zero clipping!)
     function computeFlyChoreography(nowSec) {
-      const breathe = Math.sin(nowSec * 3.1) * 0.014;
-      const solvePulse = solveLocked ? Math.sin(nowSec * 11.0) * 0.018 : 0;
-      const R = CUBIE_STEP * 1.5; // 0.375 half-extent of the compact 3x3 cube
+      const breathe = Math.sin(nowSec * 2.8) * 0.012;
+      const solvePulse = solveLocked ? Math.sin(nowSec * 10.5) * 0.014 : 0;
+      const R = CUBE_HALF; // 0.375
+      const S = R + 0.022; // exterior grip clearance strictly outside sticker plane
 
-      // Default poised hexapod stance: forelegs embracing the Rubik's cube, mid & hind legs spread wide on grid
-      let foreL = [CUBE_CENTER[0] - R * 0.85, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] - R * 0.18];
-      let foreR = [CUBE_CENTER[0] + R * 0.85, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] + R * 0.12];
-      let midL = [-1.24, FLOOR_Y + 0.015, 0.18];
-      let midR = [1.28, FLOOR_Y + 0.015, -0.02];
-      let hindL = [-1.18, FLOOR_Y + 0.015, -1.16];
-      let hindR = [0.96, FLOOR_Y + 0.015, -1.24];
+      // Natural poised hexapod stance: forelegs embracing outer flanks of cube, mid/hind planted firmly on grid
+      let foreL = [CUBE_CENTER[0] - S, CUBE_CENTER[1] + R * 0.54, CUBE_CENTER[2] - R * 0.14];
+      let foreR = [CUBE_CENTER[0] + S, CUBE_CENTER[1] + R * 0.54, CUBE_CENTER[2] - R * 0.06];
+      let midL = [-1.28, FLOOR_Y + 0.012, -0.02];
+      let midR = [1.26, FLOOR_Y + 0.012, -0.16];
+      let hindL = [-1.18, FLOOR_Y + 0.012, -1.52];
+      let hindR = [0.96, FLOOR_Y + 0.012, -1.58];
       let bodyShift = [0, breathe + solvePulse, 0];
-      let headLook = [CUBE_CENTER[0], CUBE_CENTER[1] + 0.10, CUBE_CENTER[2] + 0.12];
-      let wingBuzz = solveLocked ? Math.sin(nowSec * 42.0) * 0.08 : Math.sin(nowSec * 2.4) * 0.014;
+      let headLook = [CUBE_CENTER[0], CUBE_CENTER[1] + 0.14, CUBE_CENTER[2] + 0.06];
+      let wingBuzz = solveLocked ? Math.sin(nowSec * 40.0) * 0.06 : Math.sin(nowSec * 2.2) * 0.010;
+      let foreGrounded = false, midLGripping = false, midRGripping = false;
 
       if (nowSec < celebrateUntil) {
-        wingBuzz = Math.sin(nowSec * 52.0) * 0.20;
-        bodyShift[1] += 0.04 * Math.sin(nowSec * 14.0);
+        wingBuzz = Math.sin(nowSec * 48.0) * 0.16;
+        bodyShift[1] += 0.032 * Math.sin(nowSec * 14.0);
       }
 
       if (solveLocked && !animation) {
-        const tap = Math.max(0, Math.sin(nowSec * 9.5)) * 0.08;
-        const tapR = Math.max(0, Math.sin(nowSec * 9.5 + Math.PI)) * 0.08;
-        foreL = [CUBE_CENTER[0] - R * 0.82, CUBE_CENTER[1] + R * 0.92 + tap, CUBE_CENTER[2] - 0.06];
-        foreR = [CUBE_CENTER[0] + R * 0.82, CUBE_CENTER[1] + R * 0.92 + tapR, CUBE_CENTER[2] + 0.06];
-        headLook[0] += Math.sin(nowSec * 4.5) * 0.15;
+        const tapL = Math.max(0, Math.sin(nowSec * 9.0)) * 0.065;
+        const tapR = Math.max(0, Math.sin(nowSec * 9.0 + Math.PI)) * 0.065;
+        foreL = [CUBE_CENTER[0] - R * 0.72, CUBE_CENTER[1] + S + tapL, CUBE_CENTER[2] - R * 0.28];
+        foreR = [CUBE_CENTER[0] + R * 0.72, CUBE_CENTER[1] + S + tapR, CUBE_CENTER[2] - R * 0.22];
+        headLook[0] += Math.sin(nowSec * 4.2) * 0.14;
       }
 
-      // The fruit fly ONLY manipulates the cube when executing a brain-driven solution!
-      // During human manual twists or random scrambles, the fly steps back and watches quietly.
+      // During human manual twists or non-brain animations, forelegs step neatly onto floor beside cube
       if (animation && !episodeUsesBrain) {
-        foreL = [CUBE_CENTER[0] - R * 1.25, FLOOR_Y + 0.02, CUBE_CENTER[2] - R * 0.65];
-        foreR = [CUBE_CENTER[0] + R * 1.25, FLOOR_Y + 0.02, CUBE_CENTER[2] - R * 0.65];
-        return { foreL, foreR, midL, midR, hindL, hindR, bodyShift: [0, breathe, 0], headLook, wingBuzz: 0 };
+        foreL = [CUBE_CENTER[0] - R * 1.48, FLOOR_Y + 0.012, CUBE_CENTER[2] - R * 0.72];
+        foreR = [CUBE_CENTER[0] + R * 1.42, FLOOR_Y + 0.012, CUBE_CENTER[2] - R * 0.78];
+        foreGrounded = true;
+        return { foreL, foreR, midL, midR, hindL, hindR, bodyShift: [0, breathe, 0], headLook, wingBuzz: 0, foreGrounded, midLGripping, midRGripping };
       }
 
       if (animation && episodeUsesBrain) {
@@ -665,67 +857,75 @@
         const strokeP = isDouble ? (p < 0.5 ? p * 2 : (p - 0.5) * 2) : p;
         const strokeAngle = (isDouble ? animation.angle * 0.5 : animation.angle) * strokeP;
         const gripEnv = Math.sin(Math.min(1, strokeP * 1.12) * Math.PI);
-        const liftArc = Math.sin(strokeP * Math.PI) * 0.04;
+        const liftArc = Math.sin(strokeP * Math.PI) * 0.045;
         const faceChar = animation.move[0];
         const rotCubie = localPt => vAdd(CUBE_CENTER, rotateAxis(localPt, animation.axis, strokeAngle));
 
         if (faceChar === 'U') {
-          const pushL = rotCubie([-R * 0.78, R * 1.02, R * 0.35]);
-          const pushR = rotCubie([R * 0.78, R * 1.02, -R * 0.45]);
+          const pushL = rotCubie([-R * 0.78, S + 0.01, R * 0.24]);
+          const pushR = rotCubie([R * 0.78, S + 0.01, -R * 0.34]);
           foreL = vLerp(foreL, pushL, 0.35 + 0.65 * gripEnv);
           foreR = vLerp(foreR, pushR, 0.35 + 0.65 * gripEnv);
-          bodyShift = [Math.sin(strokeAngle) * 0.05, 0.04 * gripEnv + breathe, 0.06 * gripEnv];
-          headLook = vAdd(CUBE_CENTER, [0, R, 0.06]);
+          bodyShift = [Math.sin(strokeAngle) * 0.04, 0.035 * gripEnv + breathe, 0.04 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, R, 0.05]);
         } else if (faceChar === 'R') {
-          const pushR = rotCubie([R * 1.03, R * 0.55, R * 0.42]);
-          foreR = vLerp(foreR, pushR, 0.3 + 0.7 * gripEnv);
-          foreL = [CUBE_CENTER[0] - R * 0.72, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] - 0.06];
-          midR = vLerp(midR, rotCubie([R * 1.03, -R * 0.38, -R * 0.32]), 0.65 * gripEnv);
-          bodyShift = [0.07 * gripEnv, 0.03 * gripEnv + breathe, 0.05 * gripEnv];
+          const pushR = rotCubie([S + 0.01, R * 0.52, R * 0.30]);
+          foreR = vLerp(foreR, pushR, 0.32 + 0.68 * gripEnv);
+          foreL = [CUBE_CENTER[0] - S, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] - R * 0.20];
+          midR = vLerp(midR, rotCubie([S + 0.01, -R * 0.36, -R * 0.26]), 0.68 * gripEnv);
+          midRGripping = gripEnv > 0.2;
+          bodyShift = [0.055 * gripEnv, 0.025 * gripEnv + breathe, 0.035 * gripEnv];
           headLook = pushR;
         } else if (faceChar === 'L') {
-          const pushL = rotCubie([-R * 1.03, R * 0.55, R * 0.42]);
-          foreL = vLerp(foreL, pushL, 0.3 + 0.7 * gripEnv);
-          foreR = [CUBE_CENTER[0] + R * 0.72, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] - 0.06];
-          midL = vLerp(midL, rotCubie([-R * 1.03, -R * 0.38, -R * 0.32]), 0.65 * gripEnv);
-          bodyShift = [-0.07 * gripEnv, 0.03 * gripEnv + breathe, 0.05 * gripEnv];
+          const pushL = rotCubie([-(S + 0.01), R * 0.52, R * 0.30]);
+          foreL = vLerp(foreL, pushL, 0.32 + 0.68 * gripEnv);
+          foreR = [CUBE_CENTER[0] + S, CUBE_CENTER[1] + R * 0.72, CUBE_CENTER[2] - R * 0.20];
+          midL = vLerp(midL, rotCubie([-(S + 0.01), -R * 0.36, -R * 0.26]), 0.68 * gripEnv);
+          midLGripping = gripEnv > 0.2;
+          bodyShift = [-0.055 * gripEnv, 0.025 * gripEnv + breathe, 0.035 * gripEnv];
           headLook = pushL;
         } else if (faceChar === 'F') {
-          const pushL = rotCubie([-R * 0.72, R * 0.68, R * 1.03]);
-          const pushR = rotCubie([R * 0.72, R * 0.68, R * 1.03]);
-          foreL = vLerp(foreL, [pushL[0], pushL[1] + liftArc, pushL[2]], 0.3 + 0.7 * gripEnv);
-          foreR = vLerp(foreR, [pushR[0], pushR[1] + liftArc, pushR[2]], 0.3 + 0.7 * gripEnv);
-          bodyShift = [0, 0.06 * gripEnv + breathe, 0.11 * gripEnv];
+          const pushL = rotCubie([-R * 0.72, R * 0.68, S + 0.015]);
+          const pushR = rotCubie([R * 0.72, R * 0.68, S + 0.015]);
+          foreL = vLerp(foreL, [pushL[0], pushL[1] + liftArc, pushL[2]], 0.32 + 0.68 * gripEnv);
+          foreR = vLerp(foreR, [pushR[0], pushR[1] + liftArc, pushR[2]], 0.32 + 0.68 * gripEnv);
+          bodyShift = [0, 0.045 * gripEnv + breathe, 0.075 * gripEnv];
           headLook = vAdd(CUBE_CENTER, [0, R * 0.45, R]);
         } else if (faceChar === 'D') {
-          foreL = [CUBE_CENTER[0] - R * 0.68, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] + 0.04];
-          foreR = [CUBE_CENTER[0] + R * 0.68, CUBE_CENTER[1] + R * 1.02, CUBE_CENTER[2] + 0.04];
-          midL = vLerp(midL, rotCubie([-R * 1.02, -R * 0.68, R * 0.26]), 0.78 * gripEnv);
-          midR = vLerp(midR, rotCubie([R * 1.02, -R * 0.68, -R * 0.32]), 0.78 * gripEnv);
-          bodyShift = [0, -0.03 * gripEnv + breathe, 0.06 * gripEnv];
-          headLook = vAdd(CUBE_CENTER, [0, -R * 0.5, 0.2]);
+          foreL = [CUBE_CENTER[0] - R * 0.66, CUBE_CENTER[1] + S, CUBE_CENTER[2] - R * 0.14];
+          foreR = [CUBE_CENTER[0] + R * 0.66, CUBE_CENTER[1] + S, CUBE_CENTER[2] - R * 0.14];
+          midL = vLerp(midL, rotCubie([-(S + 0.01), -R * 0.62, R * 0.22]), 0.78 * gripEnv);
+          midR = vLerp(midR, rotCubie([S + 0.01, -R * 0.62, -R * 0.26]), 0.78 * gripEnv);
+          midLGripping = midRGripping = gripEnv > 0.2;
+          bodyShift = [0, -0.02 * gripEnv + breathe, 0.04 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, -R * 0.45, 0.15]);
         } else if (faceChar === 'B') {
-          const pushL = rotCubie([-R * 0.68, R * 0.35, -R * 1.03]);
-          const pushR = rotCubie([R * 0.68, -R * 0.25, -R * 1.03]);
+          const pushL = rotCubie([-R * 0.68, R * 0.38, -(S + 0.01)]);
+          const pushR = rotCubie([R * 0.68, -R * 0.18, -(S + 0.01)]);
           foreL = vLerp(foreL, pushL, 0.35 + 0.65 * gripEnv);
           foreR = vLerp(foreR, pushR, 0.35 + 0.65 * gripEnv);
-          bodyShift = [0, 0.03 * gripEnv + breathe, -0.04 * gripEnv];
-          headLook = vAdd(CUBE_CENTER, [0, 0.10, -R]);
+          bodyShift = [0, 0.025 * gripEnv + breathe, -0.03 * gripEnv];
+          headLook = vAdd(CUBE_CENTER, [0, 0.12, -R]);
         }
-        wingBuzz += Math.sin(strokeP * Math.PI) * 0.04;
+        wingBuzz += Math.sin(strokeP * Math.PI) * 0.035;
       }
 
-      return { foreL, foreR, midL, midR, hindL, hindR, bodyShift, headLook, wingBuzz };
+      return { foreL, foreR, midL, midR, hindL, hindR, bodyShift, headLook, wingBuzz, foreGrounded, midLGripping, midRGripping };
     }
 
     function buildSceneGeometry(nowSec) {
+      shadowMesh.reset();
       opaqueMesh.reset();
       alphaMesh.reset();
 
-      // 1. Build 3x3 Rubik's Cube + solid inner core so rotating slices never look hollow
-      const bodyDark = [0.09, 0.11, 0.14];
+      // 0. Grounded Soft Contact Shadows on the Blueprint Grid
+      shadowMesh.addShadowDisc(CUBE_CENTER[0], CUBE_CENTER[2], 0.56, 0.56, 0.52, 24);
+      shadowMesh.addShadowDisc(-0.18, -0.58, 0.72, 0.96, 0.34, 24);
+
+      // 1. Build 3x3 Rubik's Cube + solid dark core so rotating slices never look hollow
+      const bodyDark = [0.08, 0.10, 0.13];
       const coreR = CUBIE_STEP * 0.92;
-      opaqueMesh.addEllipsoid(CUBE_CENTER, [coreR, coreR, coreR], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.05, 0.06, 0.08], [0.04, 0.05, 0.07], 6, 10);
+      opaqueMesh.addEllipsoid(CUBE_CENTER, [coreR, coreR, coreR], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.05, 0.06, 0.08], [0.04, 0.05, 0.07], 6, 10, 1.0, null, 2.0);
       for (const cubie of cubies) {
         const turning = animation && vDot(cubie.pos, animation.axis) === 1;
         const xformPos = p => {
@@ -738,20 +938,20 @@
         for (const f of cubie.faces) {
           const wn = xformNorm(f.normal);
           const bq = f.bodyQuad.map(xformPos);
-          opaqueMesh.addQuad(bq[0], bq[1], bq[2], bq[3], wn, bodyDark, 1.0);
+          opaqueMesh.addQuad(bq[0], bq[1], bq[2], bq[3], wn, bodyDark, 1.0, 2.0);
           if (f.sticker >= 0) {
             const tq = f.tileQuad.map(xformPos);
-            opaqueMesh.addQuad(tq[0], tq[1], tq[2], tq[3], wn, stickerHex[state[f.sticker]], 1.0);
+            opaqueMesh.addQuad(tq[0], tq[1], tq[2], tq[3], wn, stickerHex[state[f.sticker]], 1.0, 2.0);
           }
         }
       }
 
-      // 2. Build Articulated 3D Drosophila melanogaster (NeuroMechFly-inspired proportions)
+      // 2. Build Sculpted 3D Drosophila melanogaster (biologically faithful proportions, ZERO clipping!)
       const pose = computeFlyChoreography(nowSec);
-      const thoraxCenter = vAdd([-0.08, -0.05, -0.38], pose.bodyShift);
+      // Poised behind & comfortably above the Rubik's cube with alert forward tilt
+      const thoraxCenter = vAdd([-0.10, -0.18, -0.48], pose.bodyShift);
 
-      // Thorax angled slightly toward cube (+0.20 yaw, +0.34 pitch)
-      const yawBody = 0.20, pitchBody = 0.34;
+      const yawBody = 0.18, pitchBody = 0.14;
       const cy = Math.cos(yawBody), sy = Math.sin(yawBody);
       const cp = Math.cos(pitchBody), sp = Math.sin(pitchBody);
       const bRight = [cy, 0, -sy];
@@ -763,65 +963,195 @@
         thoraxCenter[2] + bRight[2] * rx + bUp[2] * uy + bFwd[2] * fz,
       ];
 
-      const chitinTop = [0.83, 0.64, 0.38];
-      const chitinBot = [0.58, 0.41, 0.22];
-      const chitinDark = [0.22, 0.14, 0.09];
+      // Rich biological Drosophila honey-amber cuticle palette
+      const chitinLight = [0.89, 0.69, 0.36];
+      const chitinTop = [0.84, 0.62, 0.31];
+      const chitinMid = [0.68, 0.47, 0.22];
+      const chitinBot = [0.54, 0.36, 0.18];
+      const chitinDark = [0.16, 0.10, 0.07];
+      const tergiteBand = [0.15, 0.09, 0.06];
+      const maleTip = [0.12, 0.08, 0.07];
 
-      // Dorsal Mesothorax (scutum) with subtle longitudinal vittae shading
+      // 2a. Sculpted Mesothorax (Scutum) with subtle transverse suture & golden-amber dorsum
       opaqueMesh.addEllipsoid(
-        thoraxCenter, [0.36, 0.34, 0.48], bRight, bUp, bFwd,
-        chitinTop, chitinBot, 10, 16, 1.0,
-        (lx, ly) => {
-          if (ly > 0.2 && Math.abs(Math.abs(lx) - 0.36) < 0.11) {
-            return vLerp(chitinTop, chitinDark, 0.22);
-          }
-          return ly > 0 ? vLerp(chitinBot, chitinTop, ly * 0.5 + 0.5) : chitinBot;
+        thoraxCenter, [0.31, 0.30, 0.42], bRight, bUp, bFwd,
+        chitinLight, chitinBot, 16, 22, 1.0,
+        (lx, ly, lz, baseCol) => {
+          // Subtle longitudinal acrostichal/dorsocentral shading + transverse suture groove
+          const suture = Math.exp(-Math.pow((lz + 0.08) * 11.0, 2.0)) * (ly > 0.15 ? 0.16 : 0.0);
+          const vitta = (ly > 0.25 && Math.abs(Math.abs(lx) - 0.34) < 0.12) ? 0.15 : 0.0;
+          const pleura = ly < -0.15 ? 0.12 : 0.0;
+          return vLerp(baseCol, chitinDark, Math.min(0.45, suture + vitta + pleura));
+        },
+        0.0,
+        (lx, ly, lz) => {
+          // Slight anterior taper & subtle dorsal scutum arch
+          const arch = ly > 0 ? 1.0 + 0.06 * ly * (1.0 - lz * lz) : 1.0 - 0.05 * Math.abs(ly);
+          const taper = 1.0 - 0.07 * Math.max(0, lz);
+          return arch * taper;
         }
       );
-      // Scutellum posterior dorsal lobe + Thoracic Macrochaetae (bristles!)
+
+      // Scutellum (distinct posterior dorsal shield plate)
       opaqueMesh.addEllipsoid(
-        thoraxWorld(0, 0.15, -0.45), [0.21, 0.16, 0.18], bRight, bUp, bFwd,
-        [0.80, 0.61, 0.35], chitinBot, 7, 12
+        thoraxWorld(0, 0.11, -0.37), [0.17, 0.11, 0.15], bRight, bUp, bFwd,
+        chitinLight, chitinMid, 10, 14, 1.0, null, 0.0
       );
-      for (const [bx, by, bz, dx, dy, dz] of [
-        [-0.14, 0.32, 0.12, -0.04, 0.14, -0.10],
-        [0.14, 0.32, 0.12, 0.04, 0.14, -0.10],
-        [-0.18, 0.30, -0.12, -0.05, 0.15, -0.12],
-        [0.18, 0.30, -0.12, 0.05, 0.15, -0.12],
-        [-0.10, 0.26, -0.42, -0.03, 0.13, -0.16],
-        [0.10, 0.26, -0.42, 0.03, 0.13, -0.16],
+
+      // Prothorax collar + ventral pleural sockets for coxae
+      opaqueMesh.addEllipsoid(
+        thoraxWorld(0, -0.02, 0.37), [0.15, 0.14, 0.10], bRight, bUp, bFwd,
+        chitinMid, chitinBot, 8, 12, 1.0, null, 0.0
+      );
+      for (const [cx, cyS, cz] of [
+        [-0.17, -0.22, 0.20], [0.17, -0.22, 0.20],
+        [-0.21, -0.22, -0.02], [0.21, -0.22, -0.02],
+        [-0.18, -0.21, -0.22], [0.18, -0.21, -0.22],
       ]) {
-        const bStart = thoraxWorld(bx, by, bz);
-        const bEnd = thoraxWorld(bx + dx, by + dy, bz + dz);
-        opaqueMesh.addLimb(bStart, bEnd, 0.008, 0.002, chitinDark, chitinDark, 4);
+        opaqueMesh.addEllipsoid(
+          thoraxWorld(cx, cyS, cz), [0.062, 0.068, 0.062], bRight, bUp, bFwd,
+          chitinMid, chitinDark, 6, 10, 1.0, null, 0.0
+        );
       }
 
-      // Segmented Male Abdomen (curved posteriorly with classic Drosophila tergite banding + dark male tip!)
-      const abdBase = thoraxWorld(0, -0.06, -0.50);
-      const aFwd = vNorm(vAdd(bFwd, [0, -0.28, 0]));
-      const aUp = vNorm(vCross(bRight, aFwd));
-      const abdCenter = vAdd(abdBase, vScale(aFwd, -0.50));
-      opaqueMesh.addEllipsoid(
-        abdCenter, [0.38, 0.33, 0.66], bRight, aUp, aFwd,
-        [0.85, 0.66, 0.39], [0.66, 0.49, 0.28], 12, 16, 1.0,
-        (lx, ly, lz, baseCol) => {
-          // lz in [-1, 1]: -1 is posterior male abdominal tip, +1 is anterior petiole
-          if (lz < -0.52 && ly > -0.35) return [0.15, 0.10, 0.07]; // Male melanized A5/A6 tip!
-          if (ly > -0.15) {
-            const band = Math.sin((lz + 0.6) * 14.5);
-            if (band > 0.38) return vLerp(baseCol, [0.18, 0.11, 0.06], 0.78);
-          }
-          return baseCol;
-        }
-      );
+      // Halteres (iconic Diptera club-shaped balancing organs tucked behind wing roots!)
+      const haltereCol = [0.92, 0.84, 0.64];
+      for (const side of [-1, 1]) {
+        const hRoot = thoraxWorld(side * 0.22, 0.02, -0.27);
+        const hTip = thoraxWorld(side * 0.33, 0.01, -0.33);
+        opaqueMesh.addLimb(hRoot, hTip, 0.008, 0.006, chitinMid, haltereCol, 6, 1.0, 0.0);
+        opaqueMesh.addEllipsoid(hTip, [0.022, 0.018, 0.026], bRight, bUp, bFwd, haltereCol, chitinLight, 6, 8, 1.0, null, 0.0);
+      }
 
-      // Head Capsule dynamically oriented toward active cube face
-      const neckPos = thoraxWorld(0, 0.06, 0.48);
-      const headCenter = thoraxWorld(0, 0.05, 0.68);
-      opaqueMesh.addLimb(neckPos, headCenter, 0.14, 0.15, chitinBot, chitinTop, 8);
+      // Graceful backward-curved Thoracic Macrochaetae (dorsocentral & scutellar bristles)
+      for (const [bx, by, bz, mx, my, mz, ex, ey, ez] of [
+        [-0.12, 0.29, 0.08, -0.14, 0.35, -0.01, -0.15, 0.36, -0.14],
+        [0.12, 0.29, 0.08, 0.14, 0.35, -0.01, 0.15, 0.36, -0.14],
+        [-0.14, 0.27, -0.12, -0.16, 0.33, -0.22, -0.17, 0.34, -0.36],
+        [0.14, 0.27, -0.12, 0.16, 0.33, -0.22, 0.17, 0.34, -0.36],
+        [-0.08, 0.20, -0.44, -0.09, 0.23, -0.54, -0.07, 0.21, -0.66],
+        [0.08, 0.20, -0.44, 0.09, 0.23, -0.54, 0.07, 0.21, -0.66],
+      ]) {
+        opaqueMesh.addSculptedTube(
+          [thoraxWorld(bx, by, bz), thoraxWorld(mx, my, mz), thoraxWorld(ex, ey, ez)],
+          [0.0055, 0.0036, 0.0012],
+          [chitinDark, chitinDark, chitinDark],
+          5, 1.0, 0.0, true
+        );
+      }
+
+      // 2b. True Multi-Segmented Male Drosophila Abdomen (arching gracefully backward & gently downward!)
+      // Built as 38 smooth lofted rings with physical overlapping tergite ridges + crisp espresso banding
+      const abdRings = 38, abdSlices = 24;
+      const evalAbdSpine = u => {
+        // u = 0 tucked seamlessly at petiole beneath scutellum -> u = 1 rounded melanized male posterior tip
+        const z = -0.34 - u * 1.08;
+        const y = -0.02 + 0.085 * Math.sin(u * Math.PI * 0.78) - 0.34 * Math.pow(u, 2.0);
+        // Smooth organic taper: petiole -> plump mid-abdomen (A2-A3) -> rounded male tip (A5-A6)
+        const env = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.74);
+        const rx = 0.09 + 0.255 * env;
+        const ry = 0.08 + 0.215 * env;
+        return { p: thoraxWorld(0, y, z), rx, ry };
+      };
+      const abdVerts = [];
+      for (let i = 0; i <= abdRings; i++) {
+        const u = i / abdRings;
+        const cur = evalAbdSpine(u);
+        const prev = evalAbdSpine(Math.max(0, u - 0.02));
+        const next = evalAbdSpine(Math.min(1, u + 0.02));
+        const tang = vNorm(vSub(next.p, prev.p));
+        const aRight = vNorm(vCross(bUp, tang));
+        const aUp = vNorm(vCross(tang, aRight));
+
+        // Physical overlapping tergite contour (6 distinct abdominal segments A1..A6)
+        const segFloat = u * 5.8;
+        const segFrac = segFloat - Math.floor(segFloat);
+        const crease = (u > 0.08 && u < 0.90)
+          ? (1.0 + 0.034 * Math.sin(segFrac * Math.PI) - 0.032 * Math.exp(-Math.pow((segFrac - 0.96) * 14.0, 2.0)))
+          : 1.0;
+
+        const ring = [];
+        for (let j = 0; j < abdSlices; j++) {
+          const th = (j / abdSlices) * Math.PI * 2;
+          const ct = Math.cos(th), st = Math.sin(th);
+          // Slightly flatter ventral sternite, fuller curved dorsal tergite
+          const dorsalScale = st >= 0 ? crease : 0.94;
+          const localRx = cur.rx * dorsalScale;
+          const localRy = cur.ry * (st >= 0 ? dorsalScale : 0.88);
+          const pos = [
+            cur.p[0] + aRight[0] * ct * localRx + aUp[0] * st * localRy,
+            cur.p[1] + aRight[1] * ct * localRx + aUp[1] * st * localRy,
+            cur.p[2] + aRight[2] * ct * localRx + aUp[2] * st * localRy,
+          ];
+          // Crisp biological male Drosophila abdominal tergite striping + dark melanized A5/A6 tip
+          let col;
+          if (st < -0.34) {
+            // Pale warm tan ventral sternites
+            col = vLerp([0.66, 0.50, 0.30], [0.76, 0.59, 0.36], (st + 1.0) * 0.7);
+            if (u > 0.84) col = vLerp(col, maleTip, (u - 0.84) / 0.16);
+          } else {
+            const dorsalBase = vLerp(chitinMid, chitinLight, Math.max(0, st) * 0.85 + 0.15);
+            const bandEdge = Math.min(1, Math.max(0, (st + 0.34) / 0.30));
+            if (u > 0.69) {
+              // Male melanized A5/A6 glossy dark tip
+              const tipBlend = Math.min(1, (u - 0.69) / 0.07) * bandEdge;
+              col = vLerp(dorsalBase, maleTip, tipBlend);
+            } else if (u > 0.09) {
+              // Sharp dark espresso posterior border on each tergite A1..A4
+              const stripe = segFrac > 0.58 ? Math.min(1, (segFrac - 0.58) / 0.09) : 0.0;
+              col = vLerp(dorsalBase, tergiteBand, stripe * 0.92 * bandEdge);
+            } else {
+              col = vLerp(chitinBot, dorsalBase, u / 0.09);
+            }
+          }
+          ring.push({ p: pos, c: col, n: [0, 1, 0] });
+        }
+        abdVerts.push(ring);
+      }
+      // Compute smooth analytic finite-difference normals for every abdomen vertex
+      for (let i = 0; i <= abdRings; i++) {
+        const im = Math.max(0, i - 1), ip = Math.min(abdRings, i + 1);
+        for (let j = 0; j < abdSlices; j++) {
+          const jm = (j - 1 + abdSlices) % abdSlices, jp = (j + 1) % abdSlices;
+          const du = vSub(abdVerts[ip][j].p, abdVerts[im][j].p);
+          const dv = vSub(abdVerts[i][jp].p, abdVerts[i][jm].p);
+          let n = vCross(dv, du);
+          if (vLen(n) < 1e-6) n = vScale(bFwd, i === 0 ? 1 : -1);
+          abdVerts[i][j].n = vNorm(n);
+        }
+      }
+      for (let i = 0; i < abdRings; i++) {
+        for (let j = 0; j < abdSlices; j++) {
+          const jn = (j + 1) % abdSlices;
+          const a = abdVerts[i][j], b = abdVerts[i][jn], c = abdVerts[i + 1][jn], d = abdVerts[i + 1][j];
+          opaqueMesh.ensure(66);
+          opaqueMesh.pushVert(a.p, a.n, a.c, 1.0, 0.0);
+          opaqueMesh.pushVert(b.p, b.n, b.c, 1.0, 0.0);
+          opaqueMesh.pushVert(c.p, c.n, c.c, 1.0, 0.0);
+          opaqueMesh.pushVert(a.p, a.n, a.c, 1.0, 0.0);
+          opaqueMesh.pushVert(c.p, c.n, c.c, 1.0, 0.0);
+          opaqueMesh.pushVert(d.p, d.n, d.c, 1.0, 0.0);
+        }
+      }
+      // Cap posterior male tip cleanly
+      const tipCenter = evalAbdSpine(1.0).p;
+      const tipBackN = vNorm(vSub(tipCenter, evalAbdSpine(0.95).p));
+      for (let j = 0; j < abdSlices; j++) {
+        const jn = (j + 1) % abdSlices;
+        const a = abdVerts[abdRings][j], b = abdVerts[abdRings][jn];
+        opaqueMesh.ensure(33);
+        opaqueMesh.pushVert(a.p, a.n, a.c, 1.0, 0.0);
+        opaqueMesh.pushVert(b.p, b.n, b.c, 1.0, 0.0);
+        opaqueMesh.pushVert(tipCenter, tipBackN, maleTip, 1.0, 0.0);
+      }
+
+      // 2c. Head Capsule cleanly positioned above & behind the cube (ZERO head/eye/proboscis clipping!)
+      const neckPos = thoraxWorld(0, 0.00, 0.39);
+      const headCenter = pushOutsideCube(thoraxWorld(0, 0.03, 0.56), 0.24, true);
+      opaqueMesh.addLimb(neckPos, headCenter, 0.11, 0.10, chitinBot, chitinMid, 10, 1.0, 0.0);
 
       const lookDir = vNorm(vSub(pose.headLook, headCenter));
-      const hFwd = vNorm(vLerp(bFwd, lookDir, 0.48));
+      const hFwd = vNorm(vLerp(bFwd, lookDir, 0.36));
       const hRight = vNorm(vCross([0, 1, 0], hFwd));
       const hUp = vCross(hFwd, hRight);
       const headWorld = (rx, uy, fz) => [
@@ -830,137 +1160,346 @@
         headCenter[2] + hRight[2] * rx + hUp[2] * uy + hFwd[2] * fz,
       ];
 
+      // Sculpted oval Drosophila head capsule (frons/vertex/gena)
       opaqueMesh.addEllipsoid(
-        headCenter, [0.28, 0.25, 0.23], hRight, hUp, hFwd,
-        [0.86, 0.68, 0.42], [0.66, 0.48, 0.27], 9, 14
+        headCenter, [0.22, 0.20, 0.165], hRight, hUp, hFwd,
+        chitinLight, chitinMid, 14, 18, 1.0, null, 0.0
       );
 
-      // Iconic Crimson-Vermilion Compound Eyes (Left & Right)
-      const eyeRedTop = [0.91, 0.16, 0.12];
-      const eyeRedBot = [0.56, 0.06, 0.05];
-      for (const side of [-1, 1]) {
-        const eRight = vNorm(vAdd(vScale(hRight, side * 0.92), vScale(hFwd, 0.38)));
-        const eFwd = vNorm(vCross(eRight, hUp));
+      // 3 Delicate Dorsal Ocelli nestled on a subtle amber ocellar triangle on the vertex
+      opaqueMesh.addEllipsoid(
+        headWorld(0, 0.185, -0.015), [0.055, 0.018, 0.052], hRight, hUp, hFwd,
+        chitinMid, chitinBot, 5, 8, 1.0, null, 0.0
+      );
+      for (const [ox, oy, oz] of [[0, 0.197, 0.016], [-0.032, 0.195, -0.028], [0.032, 0.195, -0.028]]) {
         opaqueMesh.addEllipsoid(
-          headWorld(side * 0.23, 0.03, 0.05),
-          [0.145, 0.215, 0.185],
-          side > 0 ? eRight : vScale(eRight, -1), hUp, eFwd,
-          eyeRedTop, eyeRedBot, 9, 14
+          headWorld(ox, oy, oz), [0.011, 0.009, 0.011], hRight, hUp, hFwd,
+          [0.92, 0.26, 0.14], [0.48, 0.08, 0.04], 5, 8, 1.0, null, 1.0
         );
       }
 
-      // Proboscis / Labellum tucked beneath head (visible just like in the reference video!)
-      const probBase = headWorld(0, -0.18, 0.05);
-      const probMid = headWorld(0, -0.34, 0.14);
-      const probTip = headWorld(0, -0.42, 0.18);
-      const cream = [0.91, 0.82, 0.66];
-      opaqueMesh.addLimb(probBase, probMid, 0.075, 0.058, chitinBot, cream, 7);
-      opaqueMesh.addEllipsoid(probTip, [0.085, 0.065, 0.095], hRight, hUp, hFwd, cream, [0.76, 0.65, 0.49], 6, 10);
-
-      // Antennae + Feathered Aristae
-      const antTwitch = Math.sin(nowSec * 13.0) * 0.018;
+      // Iconic Faceted Crimson-Ruby Compound Eyes (mat = 1.0 ommatidia shader!)
+      const eyeRedTop = [0.92, 0.16, 0.11];
+      const eyeRedBot = [0.54, 0.05, 0.04];
       for (const side of [-1, 1]) {
-        const a0 = headWorld(side * 0.075, 0.05, 0.21);
-        const a1 = headWorld(side * 0.115, -0.02 + antTwitch * side, 0.31);
-        const a2 = headWorld(side * 0.22, 0.04 - antTwitch * side, 0.42);
-        opaqueMesh.addLimb(a0, a1, 0.034, 0.028, chitinTop, chitinBot, 6);
-        opaqueMesh.addLimb(a1, a2, 0.012, 0.005, chitinDark, chitinDark, 5);
+        const eRight = vNorm(vAdd(vScale(hRight, side * 0.90), vScale(hFwd, 0.42)));
+        const eFwd = vNorm(vCross(eRight, hUp));
+        // Subtle dark orbital sclerite backing rim
+        opaqueMesh.addEllipsoid(
+          headWorld(side * 0.189, 0.012, 0.017),
+          [0.124, 0.191, 0.150],
+          side > 0 ? eRight : vScale(eRight, -1), hUp, eFwd,
+          chitinBot, chitinDark, 10, 14, 1.0, null, 0.0
+        );
+        opaqueMesh.addEllipsoid(
+          headWorld(side * 0.196, 0.012, 0.018),
+          [0.132, 0.192, 0.152],
+          side > 0 ? eRight : vScale(eRight, -1), hUp, eFwd,
+          eyeRedTop, eyeRedBot, 16, 22, 1.0, null, 1.0
+        );
       }
 
-      // 6 Articulated 5-Segment Legs (Coxa -> Femur -> Tibia -> Tarsus + Tarsal Claws)
+      // Compact Retracted Proboscis (Rostrum + Labellum) & Maxillary Palps tucked cleanly under head
+      const probBase = headWorld(0, -0.13, 0.02);
+      const probMid = headWorld(0, -0.19, 0.045);
+      const probTip = headWorld(0, -0.225, 0.055);
+      const cream = [0.87, 0.75, 0.52];
+      opaqueMesh.addSculptedTube(
+        [probBase, probMid, probTip],
+        [0.056, 0.046, 0.036],
+        [chitinMid, chitinLight, cream],
+        8, 1.0, 0.0, false
+      );
+      opaqueMesh.addEllipsoid(probTip, [0.050, 0.036, 0.052], hRight, hUp, hFwd, cream, chitinMid, 8, 12, 1.0, null, 0.0);
+      for (const side of [-1, 1]) {
+        opaqueMesh.addEllipsoid(
+          headWorld(side * 0.058, -0.155, 0.085), [0.019, 0.015, 0.036], hRight, hUp, hFwd,
+          chitinLight, chitinMid, 5, 8, 1.0, null, 0.0
+        );
+      }
+
+      // Delicate 3-Segment Antennae (Funiculus + Feathered Plumose Aristae)
+      const antTwitch = Math.sin(nowSec * 12.0) * 0.014;
+      for (const side of [-1, 1]) {
+        const aRoot = headWorld(side * 0.048, 0.035, 0.155);
+        const aFun = headWorld(side * 0.066, -0.012 + antTwitch * side, 0.215);
+        const aMid = headWorld(side * 0.115, 0.005 - antTwitch * side, 0.275);
+        const aTip = headWorld(side * 0.175, 0.038 - antTwitch * side, 0.318);
+        opaqueMesh.addEllipsoid(aFun, [0.030, 0.042, 0.034], hRight, hUp, hFwd, chitinLight, chitinMid, 7, 10, 1.0, null, 0.0);
+        opaqueMesh.addLimb(aRoot, aFun, 0.018, 0.022, chitinMid, chitinLight, 6, 1.0, 0.0);
+        opaqueMesh.addSculptedTube([aFun, aMid, aTip], [0.007, 0.0045, 0.0018], [chitinDark, chitinDark, chitinDark], 5, 1.0, 0.0, true);
+        // Fine feathered arista rays
+        for (const frac of [0.35, 0.62, 0.85]) {
+          const stem = vLerp(aFun, aTip, frac);
+          const rayUp = vAdd(stem, vAdd(vScale(hUp, 0.042), vScale(hRight, side * 0.024)));
+          const rayDn = vAdd(stem, vAdd(vScale(hUp, -0.030), vScale(hRight, side * 0.020)));
+          opaqueMesh.addLimb(stem, rayUp, 0.0024, 0.0008, chitinDark, chitinDark, 4, 1.0, 0.0);
+          opaqueMesh.addLimb(stem, rayDn, 0.0022, 0.0008, chitinDark, chitinDark, 4, 1.0, 0.0);
+        }
+      }
+
+      // 2d. 6 Articulated Insect Legs (Coxa -> Muscular Femur -> Knee -> Tapered Tibia -> 3-Seg Curved Tarsus + Claws)
+      // Every joint and limb segment strictly avoids cube penetration!
       const legSpecs = [
         {
-          hip: thoraxWorld(-0.18, -0.18, 0.26),
-          foot: pose.foreL, l1: 0.54, l2: 0.60,
-          hint: [-0.65, 0.72, 0.35], rFem: 0.044,
+          hip: thoraxWorld(-0.17, -0.22, 0.20), side: -1, pair: 0,
+          foot: pose.foreL, grounded: pose.foreGrounded,
+          l1: 0.38, l2: 0.44, hint: [-0.95, 0.58, 0.16], rFem: 0.039,
         },
         {
-          hip: thoraxWorld(0.18, -0.18, 0.26),
-          foot: pose.foreR, l1: 0.54, l2: 0.60,
-          hint: [0.65, 0.72, 0.35], rFem: 0.044,
+          hip: thoraxWorld(0.17, -0.22, 0.20), side: 1, pair: 0,
+          foot: pose.foreR, grounded: pose.foreGrounded,
+          l1: 0.38, l2: 0.44, hint: [0.95, 0.58, 0.16], rFem: 0.039,
         },
         {
-          hip: thoraxWorld(-0.22, -0.19, 0.02),
-          foot: pose.midL, l1: 0.76, l2: 0.86,
-          hint: [-0.95, 0.85, 0.08], rFem: 0.048,
+          hip: thoraxWorld(-0.21, -0.22, -0.02), side: -1, pair: 1,
+          foot: pose.midL, grounded: !pose.midLGripping,
+          l1: 0.60, l2: 0.82, hint: [-0.72, 0.94, 0.02], rFem: 0.044,
         },
         {
-          hip: thoraxWorld(0.22, -0.19, 0.02),
-          foot: pose.midR, l1: 0.76, l2: 0.86,
-          hint: [0.95, 0.85, 0.08], rFem: 0.048,
+          hip: thoraxWorld(0.21, -0.22, -0.02), side: 1, pair: 1,
+          foot: pose.midR, grounded: !pose.midRGripping,
+          l1: 0.60, l2: 0.82, hint: [0.72, 0.94, 0.02], rFem: 0.044,
         },
         {
-          hip: thoraxWorld(-0.20, -0.19, -0.20),
-          foot: pose.hindL, l1: 0.84, l2: 0.96,
-          hint: [-0.88, 0.92, -0.55], rFem: 0.050,
+          hip: thoraxWorld(-0.18, -0.21, -0.22), side: -1, pair: 2,
+          foot: pose.hindL, grounded: true,
+          l1: 0.72, l2: 0.96, hint: [-0.52, 0.96, -0.44], rFem: 0.048,
         },
         {
-          hip: thoraxWorld(0.20, -0.19, -0.20),
-          foot: pose.hindR, l1: 0.84, l2: 0.96,
-          hint: [0.88, 0.92, -0.55], rFem: 0.050,
+          hip: thoraxWorld(0.18, -0.21, -0.22), side: 1, pair: 2,
+          foot: pose.hindR, grounded: true,
+          l1: 0.72, l2: 0.96, hint: [0.52, 0.96, -0.44], rFem: 0.048,
         },
       ];
 
-      const legGold = [0.84, 0.65, 0.38];
-      const legAmber = [0.72, 0.51, 0.26];
-      const legTarsus = [0.48, 0.32, 0.16];
-      const jointCol = [0.38, 0.24, 0.12];
+      const legGold = [0.87, 0.67, 0.37];
+      const legAmber = [0.73, 0.51, 0.25];
+      const legTarsus = [0.46, 0.30, 0.15];
+      const jointCol = [0.34, 0.21, 0.11];
 
       for (const spec of legSpecs) {
-        // Split distal reach into ankle + angled tarsus pad so tarsi rest naturally on cube/grid
-        const ankleTarget = vAdd(spec.foot, [
-          spec.hip[0] < 0 ? -0.05 : 0.05,
-          0.11,
-          -0.04,
-        ]);
-        const ik = solveTwoBoneIK(spec.hip, ankleTarget, spec.l1, spec.l2, spec.hint);
-        const coxaEnd = vLerp(spec.hip, ik.knee, 0.14);
-        opaqueMesh.addLimb(spec.hip, coxaEnd, spec.rFem * 1.15, spec.rFem * 0.95, jointCol, legGold, 7);
-        opaqueMesh.addLimb(coxaEnd, ik.knee, spec.rFem * 0.98, spec.rFem * 0.74, legGold, legAmber, 8);
-        opaqueMesh.addEllipsoid(ik.knee, [spec.rFem * 0.82, spec.rFem * 0.82, spec.rFem * 0.82], [1, 0, 0], [0, 1, 0], [0, 0, 1], jointCol, jointCol, 4, 7);
-        opaqueMesh.addLimb(ik.knee, ik.foot, spec.rFem * 0.68, spec.rFem * 0.38, legAmber, legTarsus, 7);
-        opaqueMesh.addLimb(ik.foot, spec.foot, spec.rFem * 0.38, spec.rFem * 0.20, legTarsus, jointCol, 6);
+        // Ensure target foot lies strictly outside cube & above floor
+        const footSafe = spec.grounded
+          ? [spec.foot[0], FLOOR_Y + 0.010, spec.foot[2]]
+          : pushOutsideCube(spec.foot, 0.014, false);
+
+        let ankleTarget;
+        if (spec.grounded) {
+          // Grounded insect stance: ankle sits slightly inward & above tarsus so tarsus splays cleanly on the floor
+          const inX = spec.side * -0.11;
+          const inZ = spec.pair === 2 ? 0.09 : spec.pair === 0 ? -0.06 : 0.0;
+          ankleTarget = pushOutsideCube(vAdd(footSafe, [inX, 0.15, inZ]), 0.055, true);
+        } else {
+          // Cube-gripping leg: ankle arches outward & upward along the exterior normal from cube center
+          const outDir = vNorm(vSub(footSafe, CUBE_CENTER));
+          ankleTarget = pushOutsideCube(
+            vAdd(footSafe, [spec.side * 0.09 + outDir[0] * 0.06, 0.12 + Math.max(0, outDir[1]) * 0.04, -0.06 + outDir[2] * 0.04]),
+            0.058,
+            true
+          );
+        }
+
+        const coxaEnd = vAdd(spec.hip, [spec.side * 0.055, -0.042, spec.pair === 0 ? 0.035 : spec.pair === 2 ? -0.035 : 0]);
+        const ik = solveTwoBoneIK(coxaEnd, ankleTarget, spec.l1, spec.l2, spec.hint);
+        let knee = pushOutsideCube(ik.knee, 0.075, true);
+        let ankle = pushOutsideCube(ik.foot, 0.048, true);
+
+        // Segment midpoint clearance: if tibia or femur midpoint would graze a cube corner, push outward cleanly
+        const tibMid = vLerp(knee, ankle, 0.5);
+        const tibSafe = pushOutsideCube(tibMid, 0.042, true);
+        const tibDelta = vSub(tibSafe, tibMid);
+        if (vLen(tibDelta) > 1e-4) {
+          knee = vAdd(knee, vScale(tibDelta, 0.9));
+          ankle = vAdd(ankle, vScale(tibDelta, 1.1));
+        }
+        const femMid = vLerp(coxaEnd, knee, 0.55);
+        const femSafe = pushOutsideCube(femMid, 0.052, true);
+        const femDelta = vSub(femSafe, femMid);
+        if (vLen(femDelta) > 1e-4) {
+          knee = vAdd(knee, vScale(femDelta, 1.35));
+        }
+
+        // Coxa + Trochanter joint
+        opaqueMesh.addLimb(spec.hip, coxaEnd, spec.rFem * 1.12, spec.rFem * 0.88, jointCol, legAmber, 8, 1.0, 0.0);
+
+        // Muscular Spindle-Shaped Femur (fuller in middle, tapered cleanly at trochanter & knee)
+        const fem1 = vLerp(coxaEnd, knee, 0.25);
+        const fem2 = vLerp(coxaEnd, knee, 0.62);
+        const femArch = vNorm(vAdd(spec.hint, [0, 0.5, 0]));
+        const femPts = [
+          coxaEnd,
+          vAdd(fem1, vScale(femArch, 0.016)),
+          vAdd(fem2, vScale(femArch, 0.018)),
+          knee,
+        ];
+        opaqueMesh.addSculptedTube(
+          femPts,
+          [spec.rFem * 0.80, spec.rFem * 1.16, spec.rFem * 1.02, spec.rFem * 0.72],
+          [legAmber, legGold, legGold, jointCol],
+          10, 1.0, 0.0, false
+        );
+
+        // Sculpted Knee Condyle Cap
+        opaqueMesh.addEllipsoid(
+          knee, [spec.rFem * 0.74, spec.rFem * 0.74, spec.rFem * 0.74],
+          [1, 0, 0], [0, 1, 0], [0, 0, 1], legAmber, jointCol, 6, 9, 1.0, null, 0.0
+        );
+
+        // Slender Bowed Tapered Tibia
+        const tibCurve = vAdd(vLerp(knee, ankle, 0.48), vScale(femArch, 0.014));
+        opaqueMesh.addSculptedTube(
+          [knee, pushOutsideCube(tibCurve, 0.036, true), ankle],
+          [spec.rFem * 0.62, spec.rFem * 0.50, spec.rFem * 0.34],
+          [legAmber, legAmber, legTarsus],
+          9, 1.0, 0.0, false
+        );
+
+        // 3-Segment Curved Tarsus + Paired Tarsal Claws
+        let tarsus1, tarsus2, tipPt;
+        if (spec.grounded) {
+          tarsus1 = vLerp(ankle, footSafe, 0.45);
+          tarsus1[1] = Math.max(FLOOR_Y + 0.045, tarsus1[1] - 0.02);
+          tarsus2 = vLerp(ankle, footSafe, 0.82);
+          tarsus2[1] = FLOOR_Y + 0.016;
+          const splayDir = vNorm([footSafe[0] - ankle[0], 0, footSafe[2] - ankle[2]]);
+          tipPt = [footSafe[0] + splayDir[0] * 0.065, FLOOR_Y + 0.009, footSafe[2] + splayDir[2] * 0.065];
+          // Grounded contact shadow right under tarsus pad
+          shadowMesh.addShadowDisc(footSafe[0], footSafe[2], 0.11, 0.11, 0.28, 12);
+        } else {
+          tarsus1 = pushOutsideCube(vLerp(ankle, footSafe, 0.45), 0.026, true);
+          tarsus2 = pushOutsideCube(vLerp(ankle, footSafe, 0.82), 0.016, false);
+          tipPt = footSafe;
+        }
+        opaqueMesh.addSculptedTube(
+          [ankle, tarsus1, tarsus2, tipPt],
+          [spec.rFem * 0.33, spec.rFem * 0.25, spec.rFem * 0.19, spec.rFem * 0.12],
+          [legTarsus, legTarsus, jointCol, chitinDark],
+          7, 1.0, 0.0, true
+        );
       }
 
-      // 3. Translucent Iridescent Wings (drawn in alpha pass with venation!)
+      // 3. High-Resolution Cambered Iridescent Drosophila Wings + True Biological Venation!
+      // Placed cleanly on the lateral dorsal mesothorax with sculpted tegula hinge (ZERO thorax clipping!)
       for (const side of [-1, 1]) {
-        const wingRoot = thoraxWorld(side * 0.22, 0.24, 0.02);
-        const splay = side * (0.31 + pose.wingBuzz * 0.35);
-        const lift = 0.44 + pose.wingBuzz;
+        const wingRoot = thoraxWorld(side * 0.275, 0.175, -0.05);
+        // Sculpted tegula / wing base hinge on lateral thorax
+        opaqueMesh.addEllipsoid(
+          wingRoot, [0.042, 0.030, 0.052], bRight, bUp, bFwd,
+          chitinMid, chitinDark, 6, 8, 1.0, null, 0.0
+        );
+
+        // Natural Drosophila wing posture: swept gracefully back & fanned OUTWARD symmetrically (never crossing!)
+        const splay = -side * (0.24 + pose.wingBuzz * 0.42);
+        const lift = 0.26 + pose.wingBuzz * 0.82;
         let wBack = rotateAxis(vScale(bFwd, -1), bUp, splay);
         wBack = vNorm(vAdd(wBack, vScale(bUp, lift)));
-        const wOut = vNorm(vAdd(vScale(bRight, side * 0.88), vScale(bUp, 0.26 * side * side)));
-        const wNorm = vNorm(vCross(wBack, wOut));
-        const finalNorm = wNorm[1] >= 0 ? wNorm : vScale(wNorm, -1);
+        let wOut = vNorm(vSub(vScale(bRight, side), vScale(wBack, vDot(vScale(bRight, side), wBack))));
+        const wUpBase = vNorm(vCross(wOut, wBack));
+        const wingNormalRef = wUpBase[1] >= 0 ? wUpBase : vScale(wUpBase, -1);
+        wOut = vNorm(vAdd(wOut, vScale(wingNormalRef, 0.14)));
+        const wNormAxis = vNorm(vCross(wBack, wOut));
+        const wUp = wNormAxis[1] >= 0 ? wNormAxis : vScale(wNormAxis, -1);
 
-        const wingLen = 1.48, wingWid = 0.56;
-        const ringPts = [];
-        const segs = 20;
-        for (let i = 0; i < segs; i++) {
-          const a = (i / segs) * Math.PI * 2;
-          // Teardrop Drosophila wing contour: narrow base at t=0, broad distal paddle
-          const u = (1 - Math.cos(a)) * 0.5; // 0 at root -> 1 at wingtip
-          const v = Math.sin(a) * Math.pow(u, 0.45) * (1 - 0.18 * u);
-          const pt = vAdd(
-            wingRoot,
-            vAdd(vScale(wBack, u * wingLen), vScale(wOut, v * wingWid + 0.08 * u))
-          );
-          ringPts.push(pt);
+        const wingLen = 1.44;
+        const wingWid = 0.56;
+
+        // Authentic smoothly rounded Drosophila paddle contour (broad elliptical rounded apex, narrow basal hinge)
+        const wingLead = u => {
+          const t = Math.max(0, Math.min(1, u));
+          const roundTip = Math.sqrt(Math.max(0, 1.0 - Math.pow(Math.max(0, (t - 0.55) / 0.45), 2.0)));
+          const baseRise = Math.pow(Math.min(1, t / 0.35), 0.58);
+          return 0.04 + 0.36 * baseRise * roundTip;
+        };
+        const wingTrail = u => {
+          const t = Math.max(0, Math.min(1, u));
+          const roundTip = Math.sqrt(Math.max(0, 1.0 - Math.pow(Math.max(0, (t - 0.52) / 0.48), 2.0)));
+          const baseRise = Math.pow(Math.min(1, t / 0.42), 0.72);
+          const alula = 0.055 * Math.exp(-Math.pow((t - 0.15) * 9.5, 2.0));
+          return -0.02 - (0.58 * baseRise * roundTip + alula);
+        };
+        const wingPoint = (u, v) => {
+          // v = +1 is leading costal margin, v = -1 is trailing posterior margin
+          const yLead = wingLead(u);
+          const yTrail = wingTrail(u);
+          const chord = yTrail + (yLead - yTrail) * (v * 0.5 + 0.5);
+          // Smooth 3D aerodynamic wing camber + gentle distal tip droop
+          const camber = 0.042 * Math.sin(u * Math.PI) * (1.0 - v * v) - 0.028 * Math.pow(u, 2.2);
+          return [
+            wingRoot[0] + wBack[0] * (u * wingLen) + wOut[0] * (chord * wingWid + 0.03 * u) + wUp[0] * camber,
+            wingRoot[1] + wBack[1] * (u * wingLen) + wOut[1] * (chord * wingWid + 0.03 * u) + wUp[1] * camber,
+            wingRoot[2] + wBack[2] * (u * wingLen) + wOut[2] * (chord * wingWid + 0.03 * u) + wUp[2] * camber,
+          ];
+        };
+
+        // 24 x 10 smooth parametric cambered wing membrane (mat = 3.0 iridescent Fresnel shader!)
+        const uSegs = 24, vSegs = 10;
+        const grid = [];
+        for (let iu = 0; iu <= uSegs; iu++) {
+          const u = iu / uSegs;
+          const row = [];
+          for (let iv = 0; iv <= vSegs; iv++) {
+            const v = -1.0 + 2.0 * (iv / vSegs);
+            row.push({ p: wingPoint(u, v), u, v, n: wUp });
+          }
+          grid.push(row);
         }
-        const wingCenter = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * 0.52), vScale(wOut, 0.05)));
-        const membraneCol = [0.85, 0.89, 0.94];
-        for (let i = 0; i < segs; i++) {
-          const p0 = ringPts[i], p1 = ringPts[(i + 1) % segs];
-          alphaMesh.addTri(wingCenter, p0, p1, finalNorm, finalNorm, finalNorm, membraneCol, 0.46);
+        // Compute smooth surface normals for each wing vertex
+        for (let iu = 0; iu <= uSegs; iu++) {
+          const ium = Math.max(0, iu - 1), iup = Math.min(uSegs, iu + 1);
+          for (let iv = 0; iv <= vSegs; iv++) {
+            const ivm = Math.max(0, iv - 1), ivp = Math.min(vSegs, iv + 1);
+            const du = vSub(grid[iup][iv].p, grid[ium][iv].p);
+            const dv = vSub(grid[iu][ivp].p, grid[iu][ivm].p);
+            let n = vCross(du, dv);
+            if (vLen(n) < 1e-6) n = wUp;
+            n = vNorm(n);
+            if (vDot(n, wUp) < 0) n = vScale(n, -1);
+            grid[iu][iv].n = n;
+          }
         }
-        // Subtle fine Drosophila wing veins (drawn in alpha pass so they blend organically)
-        const veinCol = [0.50, 0.48, 0.46];
-        for (const vOff of [-0.34, -0.10, 0.12, 0.32]) {
-          const vMid = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * 0.50), vScale(wOut, vOff * wingWid * 0.68 + 0.04)));
-          const vTip = vAdd(wingRoot, vAdd(vScale(wBack, wingLen * (0.90 - Math.abs(vOff) * 0.30)), vScale(wOut, vOff * wingWid * 0.80 + 0.06)));
-          alphaMesh.addLimb(wingRoot, vMid, 0.0055, 0.0040, veinCol, veinCol, 4, 0.55);
-          alphaMesh.addLimb(vMid, vTip, 0.0040, 0.0022, veinCol, veinCol, 4, 0.45);
+        const wingTint = [0.84, 0.91, 0.98];
+        for (let iu = 0; iu < uSegs; iu++) {
+          for (let iv = 0; iv < vSegs; iv++) {
+            const a = grid[iu][iv], b = grid[iu + 1][iv], c = grid[iu + 1][iv + 1], d = grid[iu][iv + 1];
+            // Slightly denser amber base near hinge, gossamer crystal-clear mid-blade
+            const baseA = 0.24 + 0.14 * Math.exp(-a.u * 4.5);
+            alphaMesh.ensure(66);
+            alphaMesh.pushVert(a.p, a.n, wingTint, baseA, 3.0);
+            alphaMesh.pushVert(b.p, b.n, wingTint, baseA, 3.0);
+            alphaMesh.pushVert(c.p, c.n, wingTint, baseA, 3.0);
+            alphaMesh.pushVert(a.p, a.n, wingTint, baseA, 3.0);
+            alphaMesh.pushVert(c.p, c.n, wingTint, baseA, 3.0);
+            alphaMesh.pushVert(d.p, d.n, wingTint, baseA, 3.0);
+          }
         }
+
+        // Authentic Drosophila Venation seated directly on the cambered surface (Costa, L1-L5, acv, pcv)
+        const veinCol = [0.36, 0.28, 0.22];
+        const costaCol = [0.24, 0.18, 0.14];
+        const addWingVein = (uvList, rStart, rEnd, col, alphaV = 0.72) => {
+          const pts = uvList.map(([u, v]) => vAdd(wingPoint(u, v), vScale(wUp, 0.0025)));
+          const rads = uvList.map((_, idx) => rStart + (rEnd - rStart) * (idx / Math.max(1, uvList.length - 1)));
+          const cols = uvList.map(() => col);
+          alphaMesh.addSculptedTube(pts, rads, cols, 4, alphaV, 4.0, false);
+        };
+        // Costal leading margin vein (C)
+        const costaUV = [];
+        for (let k = 0; k <= 14; k++) costaUV.push([(k / 14) * 0.96, 0.98]);
+        addWingVein(costaUV, 0.0072, 0.0028, costaCol, 0.84);
+        // L1 (R1)
+        addWingVein([[0.02, 0.45], [0.16, 0.62], [0.30, 0.82], [0.42, 0.97]], 0.0046, 0.0022, veinCol, 0.68);
+        // L2 (R2+3)
+        addWingVein([[0.04, 0.30], [0.24, 0.42], [0.50, 0.56], [0.72, 0.72], [0.86, 0.88]], 0.0044, 0.0018, veinCol, 0.66);
+        // L3 (R4+5)
+        addWingVein([[0.04, 0.22], [0.26, 0.20], [0.52, 0.18], [0.78, 0.14], [0.98, 0.06]], 0.0046, 0.0018, veinCol, 0.70);
+        // L4 (M1+2)
+        addWingVein([[0.04, 0.06], [0.26, -0.06], [0.50, -0.14], [0.74, -0.26], [0.95, -0.38]], 0.0044, 0.0018, veinCol, 0.66);
+        // L5 (CuA1)
+        addWingVein([[0.04, -0.12], [0.24, -0.34], [0.46, -0.58], [0.68, -0.92]], 0.0042, 0.0018, veinCol, 0.62);
+        // Anterior crossvein (acv: L3 -> L4) & Posterior crossvein (pcv: L4 -> L5)
+        addWingVein([[0.46, 0.18], [0.48, -0.13]], 0.0028, 0.0026, veinCol, 0.62);
+        addWingVein([[0.64, -0.21], [0.60, -0.78]], 0.0028, 0.0026, veinCol, 0.62);
       }
     }
 
@@ -975,8 +1514,8 @@
 
       const aspect = w / h;
       const fitLeft = Math.min(1.0, aspect / 1.05);
-      const dist = (8.55 / fitLeft) / flyZoom;
-      const target = [0.02, -0.72, -0.08];
+      const dist = (8.15 / fitLeft) / flyZoom;
+      const target = [-0.04, -0.68, -0.10];
       const eye = [
         target[0] + dist * Math.cos(flyPitch) * Math.sin(flyYaw),
         target[1] + dist * Math.sin(flyPitch),
@@ -1000,7 +1539,7 @@
       glFly.disableVertexAttribArray(lPos);
       glFly.disableVertexAttribArray(lCol);
 
-      // 2. Build & Draw Opaque Cube + Fruit Fly Chitin Meshes
+      // 2. Build & Draw Grounded Shadows + Opaque Cube/Drosophila + Translucent Iridescent Wings
       buildSceneGeometry(nowSec);
       glFly.useProgram(flyPrograms.meshProg);
       glFly.uniformMatrix4fv(glFly.getUniformLocation(flyPrograms.meshProg, 'uMVP'), false, mvp);
@@ -1009,35 +1548,39 @@
       const mPos = glFly.getAttribLocation(flyPrograms.meshProg, 'aPos');
       const mNorm = glFly.getAttribLocation(flyPrograms.meshProg, 'aNorm');
       const mCol = glFly.getAttribLocation(flyPrograms.meshProg, 'aCol');
+      const mMat = glFly.getAttribLocation(flyPrograms.meshProg, 'aMat');
       glFly.enableVertexAttribArray(mPos);
       glFly.enableVertexAttribArray(mNorm);
       glFly.enableVertexAttribArray(mCol);
+      glFly.enableVertexAttribArray(mMat);
 
-      glFly.disable(glFly.BLEND);
+      const drawMesh = (builder, blend, depthWrite) => {
+        if (builder.offset <= 0) return;
+        if (blend) {
+          glFly.enable(glFly.BLEND);
+          glFly.blendFunc(glFly.ONE, glFly.ONE_MINUS_SRC_ALPHA);
+        } else {
+          glFly.disable(glFly.BLEND);
+        }
+        glFly.depthMask(depthWrite);
+        glFly.bindBuffer(glFly.ARRAY_BUFFER, flyPrograms.dynBuf);
+        glFly.bufferData(glFly.ARRAY_BUFFER, builder.data.subarray(0, builder.offset), glFly.STREAM_DRAW);
+        glFly.vertexAttribPointer(mPos, 3, glFly.FLOAT, false, 44, 0);
+        glFly.vertexAttribPointer(mNorm, 3, glFly.FLOAT, false, 44, 12);
+        glFly.vertexAttribPointer(mCol, 4, glFly.FLOAT, false, 44, 24);
+        glFly.vertexAttribPointer(mMat, 1, glFly.FLOAT, false, 44, 40);
+        glFly.drawArrays(glFly.TRIANGLES, 0, builder.offset / 11);
+      };
+
+      drawMesh(shadowMesh, true, false);
+      drawMesh(opaqueMesh, false, true);
+      drawMesh(alphaMesh, true, false);
       glFly.depthMask(true);
-      glFly.bindBuffer(glFly.ARRAY_BUFFER, flyPrograms.dynBuf);
-      glFly.bufferData(glFly.ARRAY_BUFFER, opaqueMesh.data.subarray(0, opaqueMesh.offset), glFly.STREAM_DRAW);
-      glFly.vertexAttribPointer(mPos, 3, glFly.FLOAT, false, 40, 0);
-      glFly.vertexAttribPointer(mNorm, 3, glFly.FLOAT, false, 40, 12);
-      glFly.vertexAttribPointer(mCol, 4, glFly.FLOAT, false, 40, 24);
-      glFly.drawArrays(glFly.TRIANGLES, 0, opaqueMesh.offset / 10);
-
-      // 3. Translucent Iridescent Wings (premultiplied alpha)
-      if (alphaMesh.offset > 0) {
-        glFly.enable(glFly.BLEND);
-        glFly.blendFunc(glFly.ONE, glFly.ONE_MINUS_SRC_ALPHA);
-        glFly.depthMask(false);
-        glFly.bufferData(glFly.ARRAY_BUFFER, alphaMesh.data.subarray(0, alphaMesh.offset), glFly.STREAM_DRAW);
-        glFly.vertexAttribPointer(mPos, 3, glFly.FLOAT, false, 40, 0);
-        glFly.vertexAttribPointer(mNorm, 3, glFly.FLOAT, false, 40, 12);
-        glFly.vertexAttribPointer(mCol, 4, glFly.FLOAT, false, 40, 24);
-        glFly.drawArrays(glFly.TRIANGLES, 0, alphaMesh.offset / 10);
-        glFly.depthMask(true);
-      }
 
       glFly.disableVertexAttribArray(mPos);
       glFly.disableVertexAttribArray(mNorm);
       glFly.disableVertexAttribArray(mCol);
+      glFly.disableVertexAttribArray(mMat);
     }
 
     // =========================================================================
@@ -1531,6 +2074,9 @@
         ]);
         if (!anatomy && anat) uploadAnatomyBuffers(anat);
         serviceStatus = status;
+        if (!weightPreset && Number.isFinite(status.default_budget?.heuristic_weight)) {
+          $('solve-weight').value = status.default_budget.heuristic_weight;
+        }
         if (episodeUsesBrain && sequence.length) {
           void fetchNeuralTrace(scrambleMoves, sequence);
         } else {
@@ -1569,15 +2115,45 @@
     function getAppliedMoves() {
       return [...scrambleMoves, ...sequence.slice(0, cursor)];
     }
+    function rememberScramble(moves, label = '') {
+      const clean = parse(moves ?? []);
+      if (!clean.length) return false;
+      const targetState = applyMany(boot.solved, clean);
+      if (isSolvedState(targetState)) return false;
+      const key = stateKeyOf(targetState);
+      const changed = key !== savedScrambleKey;
+      savedScramble = clean;
+      savedScrambleState = targetState;
+      savedScrambleKey = key;
+      if (changed || !savedScrambleLabel) savedScrambleLabel = label || `已打乱 ${clean.length} 步`;
+      return true;
+    }
+    function returnToScramble() {
+      if (solveLocked) throw new Error('求解进行中');
+      if (!savedScramble.length || !savedScrambleState) throw new Error('没有可返回的打乱状态');
+      lastSolveSummary = '';
+      loadEpisode({
+        scramble: savedScramble.slice(),
+        moves: [],
+        metadata: { source: 'manual/demo', label: savedScrambleLabel || `已打乱 ${savedScramble.length} 步` },
+      });
+      setStatus(`已回到打乱态 (${savedScramble.length} 步)`);
+    }
 
     function syncControls() {
-      const solved = state.every((c, i) => c === boot.solved[i]);
+      const solved = isSolvedState(state);
       $('scramble-length').disabled = solveLocked;
       $('scramble').disabled = solveLocked;
+      $('weight-group').hidden = solveLocked || boot.service !== true;
+      $('solve-weight').disabled = solveLocked;
       $('solve').hidden = solveLocked || boot.service !== true;
       $('solve').disabled = !serviceStatus?.ready || solveLocked || solved;
       $('cancel-solve').hidden = !solveLocked;
       $('cancel-solve').disabled = cancelRequested;
+
+      const canReturn = savedScramble.length > 0 && !solveLocked && !isAtSavedScramble();
+      $('return-scramble').hidden = !canReturn;
+      $('return-scramble').disabled = !canReturn;
 
       const hasReplay = sequence.length > 0 && !solveLocked;
       $('playback-group').hidden = !hasReplay;
@@ -1588,12 +2164,12 @@
     }
 
     function updateUI() {
-      const solved = state.every((c, i) => c === boot.solved[i]);
+      const solved = isSolvedState(state);
       if (!solveLocked) {
         if (playing || animation) {
           setStatus(`复原中 ${Math.min(cursor + 1, sequence.length)} / ${sequence.length}`, 'active');
         } else if (solved) {
-          setStatus(sequence.length ? `已复原 (${sequence.length} 步)` : '已复原');
+          setStatus(sequence.length ? (lastSolveSummary || `已复原 (${sequence.length} 步)`) : '已复原');
         } else if (scrambleMoves.length && !sequence.length) {
           setStatus(`已打乱 ${scrambleMoves.length} 步`);
         } else {
@@ -1638,7 +2214,10 @@
       }
       const nextScramble = parse(episode.scramble ?? []);
       const nextMoves = parse(episode.moves ?? []);
-      if (!preserveSolver && boot.service === true) ++solveGeneration;
+      if (!preserveSolver) {
+        lastSolveSummary = '';
+        if (boot.service === true) ++solveGeneration;
+      }
       haltAnimation();
       scrambleMoves = nextScramble;
       sequence = nextMoves;
@@ -1646,6 +2225,7 @@
       state = origin.slice();
       cursor = 0;
       lastMove = null;
+      if (scrambleMoves.length && !isSolvedState(origin)) rememberScramble(scrambleMoves);
       metadata = JSON.parse(JSON.stringify(episode.metadata ?? { source: 'manual/demo', label: '手动动作演示' }));
       episodeUsesBrain = isBrainDrivenMetadata(metadata);
       if (episodeUsesBrain) {
@@ -1680,6 +2260,7 @@
     function manualMove(move) {
       if (solveLocked) return;
       haltAnimation();
+      lastSolveSummary = '';
       const nextHist = [...getAppliedMoves(), move];
       scrambleMoves = nextHist;
       sequence = [];
@@ -1726,7 +2307,11 @@
       const budget = serviceStatus.default_budget ?? {};
       const maxSeconds = Number.isFinite(budget.max_seconds) ? budget.max_seconds : 60;
       const maxExpansions = Number.isInteger(budget.max_expansions) ? budget.max_expansions : 200000;
-      const heuristicWeight = Number.isFinite(budget.heuristic_weight) ? budget.heuristic_weight : 15;
+      const heuristicWeight = Number($('solve-weight').value);
+      if (!Number.isFinite(heuristicWeight) || heuristicWeight < 0 || heuristicWeight > 25) {
+        setStatus('权重 w 应为 0～25', 'error');
+        return;
+      }
 
       const gen = ++solveGeneration;
       haltAnimation();
@@ -1736,11 +2321,14 @@
       activeJobId = null;
       cancelRequested = false;
       syncControls();
-      setStatus('搜索中…', 'active');
+      setStatus(`w=${formatWeight(heuristicWeight)} · 搜索中…`, 'active');
 
       try {
         const history = parse(getAppliedMoves());
         const submittedState = state.slice();
+        if (!isSolvedState(submittedState)) {
+          rememberScramble(history, savedScrambleKey === stateKeyOf(submittedState) ? savedScrambleLabel : `已打乱 ${history.length} 步`);
+        }
         const accepted = await requestJson('/api/solve', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1763,7 +2351,7 @@
           if (job.live_spikes) applyLiveSearchSpikes(job.live_spikes);
           if (job.status === 'queued' || job.status === 'running') {
             setStatus(
-              `搜索中 ${Number(prog.seconds || 0).toFixed(1)}s · ${Number(prog.expanded || 0).toLocaleString()} 态`,
+              `w=${formatWeight(heuristicWeight)} · ${Number(prog.seconds || 0).toFixed(1)}s · ${Number(prog.expanded || 0).toLocaleString()} 态`,
               'active'
             );
             await new Promise(r => setTimeout(r, 115));
@@ -1776,7 +2364,7 @@
           if (job.status === 'failed') throw new Error(String(job.error ?? '求解失败'));
           const result = job.result;
           if (!result?.solved) {
-            setStatus('未找到解', 'error');
+            setStatus(`w=${formatWeight(heuristicWeight)} · 未找到解 (${Number(result?.expanded || 0).toLocaleString()}态)`, 'error');
             return;
           }
           const ep = result.episode;
@@ -1784,6 +2372,7 @@
             throw new Error('复原校验失败');
           }
           solveLocked = false;
+          lastSolveSummary = `w=${formatWeight(heuristicWeight)} · 已复原 ${ep.moves.length}步 · ${Number(result.seconds || 0).toFixed(2)}s · ${Number(result.expanded || 0).toLocaleString()}态`;
           const tracePromise = fetchNeuralTrace(ep.scramble, ep.moves);
           loadEpisode(ep, true);
           await Promise.race([tracePromise, new Promise(r => setTimeout(r, 250))]);
@@ -1853,7 +2442,7 @@
       () => ({ yaw: flyYaw, pitch: flyPitch, zoom: flyZoom }),
       (y, p, z) => { flyYaw = y; flyPitch = p; flyZoom = z; },
       d => { flyDragging = d; },
-      () => { flyYaw = -0.76; flyPitch = 0.44; flyZoom = 1.0; }
+      () => { flyYaw = -0.74; flyPitch = 0.40; flyZoom = 1.0; }
     );
     attachOrbit(
       brainCanvas,
@@ -1878,11 +2467,14 @@
         do { mv = boot.allowedMoves[Math.floor(Math.random() * 18)]; } while (i && mv[0] === rnd[i - 1][0]);
         rnd.push(mv);
       }
+      rememberScramble(rnd, `随机打乱 ${count} 步`);
       loadEpisode({ scramble: rnd, moves: [], metadata: { source: 'manual/demo', label: `随机打乱 ${count} 步` } });
     }));
 
     $('solve').addEventListener('click', () => { void solveCurrent(); });
     $('cancel-solve').addEventListener('click', () => { void cancelSolve(); });
+    $('return-scramble').addEventListener('click', () => safeAction(returnToScramble));
+    $('solve-weight').addEventListener('input', () => { weightPreset = true; });
     $('play').addEventListener('click', () => safeAction(() => (playing ? stop() : void play())));
     $('replay').addEventListener('click', () => safeAction(() => {
       haltAnimation();
@@ -1897,6 +2489,10 @@
       $('speed-btn').textContent = `${SPEED_STEPS[speedIndex]}×`;
     });
     $('reset').addEventListener('click', () => safeAction(() => {
+      if (!isSolvedState(state)) {
+        const hist = getAppliedMoves();
+        if (hist.length) rememberScramble(hist, `重置前打乱 ${hist.length} 步`);
+      }
       loadEpisode({ scramble: [], moves: [], metadata: { source: 'manual/demo', label: '重置' } });
     }));
 
@@ -1927,6 +2523,8 @@
       getState: () => state.slice(),
       getEpisode,
       getAppliedMoves,
+      getSavedScramble: () => savedScramble.slice(),
+      returnToScramble,
       play,
       pause: stop,
       step: stepForward,
@@ -1945,7 +2543,15 @@
     if (boot.service === true) {
       $('classic-link').hidden = false;
       $('classic-link').addEventListener('click', () => {
-        try { sessionStorage.setItem('malecns-episode-handoff', JSON.stringify({ episode: getEpisode(), cursor })); } catch {}
+        try {
+          sessionStorage.setItem('malecns-episode-handoff', JSON.stringify({
+            episode: getEpisode(),
+            cursor,
+            savedScramble: savedScramble.slice(),
+            savedScrambleLabel,
+            weight: Number($('solve-weight').value),
+          }));
+        } catch {}
       });
       try {
         const handoff = sessionStorage.getItem('malecns-episode-handoff');
@@ -1960,6 +2566,14 @@
               lastMove = sequence[cursor - 1];
               updateUI();
             }
+          }
+          if (Array.isArray(parsed?.savedScramble) && parsed.savedScramble.length) {
+            rememberScramble(parsed.savedScramble, String(parsed.savedScrambleLabel ?? ''));
+            syncControls();
+          }
+          if (Number.isFinite(parsed?.weight) && parsed.weight >= 0 && parsed.weight <= 25) {
+            $('solve-weight').value = parsed.weight;
+            weightPreset = true;
           }
         }
       } catch {}

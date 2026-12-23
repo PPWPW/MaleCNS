@@ -8,10 +8,9 @@
 
 在项目根目录运行环境诊断与自动测试：
 
-```powershell
-Set-Location D:\MaleCNS
-.\scripts\run.ps1 doctor
-.\scripts\run.ps1 test
+```bash
+python -m malecns_cube doctor
+python -m malecns_cube test
 ```
 
 ### 1.1 连接组子图导入（需要 `pyarrow`）
@@ -19,10 +18,10 @@ Set-Location D:\MaleCNS
 工作区 `data/raw/` 已包含官方 MaleCNS v1.0 Feather 文件，`data/processed/` 已生成 `malecns-256.npz`、`malecns-2048.npz` 与 `malecns-4096.npz`。如需从原始数据重新导入或审计端口可达性：
 
 ```powershell
-.\scripts\run.ps1 download-data
-.\scripts\run.ps1 import-graph --max-nodes 2048 --min-synapses 1 --output data/processed/malecns-2048.npz
-.\scripts\run.ps1 import-graph --max-nodes 4096 --min-synapses 1 --output data/processed/malecns-4096.npz
-.\scripts\run.ps1 inspect-graph --graph data/processed/malecns-4096.npz --ports 512 --internal-steps 12
+python -m malecns_cube download-data
+python -m malecns_cube import-graph --max-nodes 2048 --min-synapses 1 --output data/processed/malecns-2048.npz
+python -m malecns_cube import-graph --max-nodes 4096 --min-synapses 1 --output data/processed/malecns-4096.npz
+python -m malecns_cube inspect-graph --graph data/processed/malecns-4096.npz --ports 512 --internal-steps 12
 ```
 
 ### 1.2 精确浅层 BFS 距离数据集
@@ -30,8 +29,8 @@ Set-Location D:\MaleCNS
 项目采用 18 动作面转动度量（HTM，顺转、逆转、半转均计 1 步）。工作区已生成深度 4（46,741 状态）与深度 5（621,649 状态）精确数据集；复原态固定留在训练集，三个划分按实际状态去重隔离并记录双 SHA-256 指纹：
 
 ```powershell
-.\scripts\run.ps1 build-dataset --depth 4 --max-states 100000 --seed 42 --output data/processed/shallow-depth4.npz
-.\scripts\run.ps1 build-dataset --depth 5 --max-states 700000 --seed 42 --output data/processed/shallow-depth5.npz
+python -m malecns_cube build-dataset --depth 4 --max-states 100000 --seed 42 --output data/processed/shallow-depth4.npz
+python -m malecns_cube build-dataset --depth 5 --max-states 700000 --seed 42 --output data/processed/shallow-depth5.npz
 ```
 
 > 不要直接将完整 BFS 深度调至 7 以上（状态数呈指数爆炸），也绝不能把随机打乱步数当作精确最短距离标签。
@@ -60,8 +59,8 @@ Set-Location D:\MaleCNS
 ### 3.1 监督预训练与标准单步价值迭代（以 2,048 节点为例）
 
 ```powershell
-.\scripts\run.ps1 train --config configs/connectome-large-supervised.toml --device cuda --output runs/large-supervised-new
-.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml --device cuda --output runs/large-value-new
+python -m malecns_cube train --config configs/connectome-large-supervised.toml --device cuda --output runs/large-supervised-new
+python -m malecns_cube train-value --config configs/connectome-large-value.toml --device cuda --output runs/large-value-new
 ```
 
 `train-value` 采用经典 DeepCubeA 风格的单步 Bellman 目标更新：
@@ -71,7 +70,7 @@ Set-Location D:\MaleCNS
 - 支持基于完整训练快照 `last.pt` 的断点续训（`--steps` 为累计总更新预算）：
 
 ```powershell
-.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml --steps 12000 --device cuda --output runs/large-value-new --resume runs/large-value-new/last.pt
+python -m malecns_cube train-value --config configs/connectome-large-value.toml --steps 12000 --device cuda --output runs/large-value-new --resume runs/large-value-new/last.pt
 ```
 
 每个价值迭代目录保存三类检查点：
@@ -87,12 +86,12 @@ Set-Location D:\MaleCNS
 
 ```powershell
 # 第一步：2048 节点扩容至 4096 节点并训练
-.\scripts\run.ps1 expand-model --checkpoint models/malecns-cube-large.pt --graph data/processed/malecns-4096.npz --encoder-hidden 1024 --readout-hidden 1024 --new-edge-logscale -2 --output runs/xl-init-new/model.pt
-.\scripts\run.ps1 train-value --config configs/connectome-xl-value.toml --device cuda --output runs/xl-value-new
+python -m malecns_cube expand-model --checkpoint models/malecns-cube-large.pt --graph data/processed/malecns-4096.npz --encoder-hidden 1024 --readout-hidden 1024 --new-edge-logscale -2 --output runs/xl-init-new/model.pt
+python -m malecns_cube train-value --config configs/connectome-xl-value.toml --device cuda --output runs/xl-value-new
 
 # 第二步：拓宽至 512 端口 / 2048 隐藏层（317 万参数）并运行混合精度价值迭代
-.\scripts\run.ps1 expand-model --checkpoint runs/xl-value/last.pt --graph data/processed/malecns-4096.npz --ports 512 --encoder-hidden 2048 --readout-hidden 2048 --output runs/xl-wide-init-new/model.pt
-.\scripts\run.ps1 train-value --config configs/connectome-xl-wide-value.toml --device cuda --output runs/xl-wide-value-new
+python -m malecns_cube expand-model --checkpoint runs/xl-value/last.pt --graph data/processed/malecns-4096.npz --ports 512 --encoder-hidden 2048 --readout-hidden 2048 --output runs/xl-wide-init-new/model.pt
+python -m malecns_cube train-value --config configs/connectome-xl-wide-value.toml --device cuda --output runs/xl-wide-value-new
 ```
 
 ---
@@ -104,7 +103,7 @@ Set-Location D:\MaleCNS
 必须传入与检查点训练时一致的数据集（指纹不一致会被自动拦截）：
 
 ```powershell
-.\scripts\run.ps1 evaluate --checkpoint models/malecns-cube-xl.pt --dataset data/processed/shallow-depth5.npz --device cuda
+python -m malecns_cube evaluate --checkpoint models/malecns-cube-xl.pt --dataset data/processed/shallow-depth5.npz --device cuda
 ```
 
 ### 4.2 任意步数深打乱独立搜索验收（`evaluate-search`）
@@ -112,13 +111,13 @@ Set-Location D:\MaleCNS
 自动排除完整精确数据集以及训练验证集的父状态与全部 18 个后继，支持对任意步数（如 `10` 至 `5,000` 步）随机打乱状态进行双向搜索验收与逐动作回放核验：
 
 ```powershell
-.\scripts\run.ps1 evaluate-search --checkpoint models/malecns-cube-xl.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/xl-wide-value/manifest.json --search-strategy bidirectional --depths 10 14 20 25 30 100 1000 5000 --samples-per-depth 10 --seed 4215 --max-seconds 60 --max-expansions 200000 --heuristic-weight 15.0 --expansion-batch-size 128 --device cuda --output runs/xl-wide-value/arbitrary-scramble-acceptance.json
+python -m malecns_cube evaluate-search --checkpoint models/malecns-cube-xl.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/xl-wide-value/manifest.json --search-strategy bidirectional --depths 10 14 20 25 30 100 1000 5000 --samples-per-depth 10 --seed 4215 --max-seconds 60 --max-expansions 200000 --heuristic-weight 15.0 --expansion-batch-size 128 --device cuda --output runs/xl-wide-value/arbitrary-scramble-acceptance.json
 ```
 
 ### 4.3 导出便携推理模型
 
 ```powershell
-.\scripts\run.ps1 export-model --checkpoint runs/xl-wide-value/best.pt --output models/malecns-cube-xl.pt --force
+python -m malecns_cube export-model --checkpoint runs/xl-wide-value/best.pt --output models/malecns-cube-xl.pt --force
 ```
 
 ---

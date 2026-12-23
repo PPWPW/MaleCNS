@@ -87,12 +87,11 @@
 
 在项目根目录运行。启动脚本复用现有 Python 环境；真实图导入需要 `pyarrow`，训练与推理需要 NumPy 和 PyTorch。原始官方文件已下载时直接导入，不需要重复下载。
 
-```powershell
-Set-Location D:\MaleCNS
-.\scripts\run.ps1 doctor
-.\scripts\run.ps1 import-graph --max-nodes 2048 --min-synapses 1 --output data/processed/malecns-2048.npz
-.\scripts\run.ps1 inspect-graph --graph data/processed/malecns-2048.npz --ports 128 --internal-steps 12 --output runs/large-graph-2048-ports128.json
-.\scripts\run.ps1 build-dataset --depth 5 --max-states 700000 --seed 42 --output data/processed/shallow-depth5.npz
+```bash
+python -m malecns_cube doctor
+python -m malecns_cube import-graph --max-nodes 2048 --min-synapses 1 --output data/processed/malecns-2048.npz
+python -m malecns_cube inspect-graph --graph data/processed/malecns-2048.npz --ports 128 --internal-steps 12 --output runs/large-graph-2048-ports128.json
+python -m malecns_cube build-dataset --depth 5 --max-states 700000 --seed 42 --output data/processed/shallow-depth5.npz
 ```
 
 已有图与数据可直接复用。BFS 如果超过状态上限，会拒绝写入不完整的精确距离数据。图导入不覆盖旧 256 图，数据生成不覆盖深度 4 文件。
@@ -100,8 +99,8 @@ Set-Location D:\MaleCNS
 随后运行两个训练阶段：
 
 ```powershell
-.\scripts\run.ps1 train --config configs/connectome-large-supervised.toml --device cuda
-.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml --device cuda
+python -m malecns_cube train --config configs/connectome-large-supervised.toml --device cuda
+python -m malecns_cube train-value --config configs/connectome-large-value.toml --device cuda
 ```
 
 训练目录已存在检查点时不会直接覆盖。重复独立训练请使用新的 `--output`；若改变监督输出目录，价值迭代配置中的 `init_checkpoint` 也要指向该次监督训练。当前监督训练不提供完整优化器恢复；已有最佳监督权重可用于开始价值迭代，重新进行监督训练需选择新目录。
@@ -109,7 +108,7 @@ Set-Location D:\MaleCNS
 价值迭代中断且保存步数尚未达到 12,000 时，从同一输出目录的完整 `last.pt` 恢复：
 
 ```powershell
-.\scripts\run.ps1 train-value --config configs/connectome-large-value.toml --steps 12000 --device cuda --output runs/large-value --resume runs/large-value/last.pt
+python -m malecns_cube train-value --config configs/connectome-large-value.toml --steps 12000 --device cuda --output runs/large-value --resume runs/large-value/last.pt
 ```
 
 `--steps` 是包含已经完成更新的总预算，不是再追加的次数。例如已完成 4,000 次，恢复到 12,000 次会再执行 8,000 次。恢复要求总预算大于保存的步数，并核对数据、划分、初始化模型、训练协议和固定搜索验证集。不能用 `best.pt`、`best-search.pt` 或导出的推理模型恢复；它们没有完整训练状态。
@@ -117,13 +116,13 @@ Set-Location D:\MaleCNS
 精确浅层测试必须使用本次 depth 5 数据，不能沿用旧 depth 4 文件：
 
 ```powershell
-.\scripts\run.ps1 evaluate --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --device cuda --output runs/large-value/test-selected-search.json
+python -m malecns_cube evaluate --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --device cuda --output runs/large-value/test-selected-search.json
 ```
 
 该命令报告浅层测试误差，不自动证明深层求解。选定 `best-search.pt` 后，执行一次固定协议的求解验收：
 
 ```powershell
-.\scripts\run.ps1 evaluate-search --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/large-value/manifest.json --depths 10 12 14 --samples-per-depth 5 --seed 4210 --max-seconds 15 --max-expansions 100000 --heuristic-weight 5.0 --expansion-batch-size 32 --device cuda --output runs/large-value/search-acceptance.json
+python -m malecns_cube evaluate-search --checkpoint runs/large-value/best-search.pt --dataset data/processed/shallow-depth5.npz --validation-manifest runs/large-value/manifest.json --depths 10 12 14 --samples-per-depth 5 --seed 4210 --max-seconds 15 --max-expansions 100000 --heuristic-weight 5.0 --expansion-batch-size 32 --device cuda --output runs/large-value/search-acceptance.json
 ```
 
 `--validation-manifest` 用于核对训练协议及固定验证集的来源指纹，并排除其父状态与后继群；省略它便不能执行这部分排除。报告逐例保存打乱、状态指纹、是否成功、解步数、扩展数及耗时，并检查所有成功路径回放至复原态。旁边的 `runs/large-value/search-acceptance.suite.json` 保存本次生成的状态集合。验收预算与大型页面默认值一致，但验收仅覆盖该次生成的有限状态，仍未审计全部在线 Bellman 采样历史，不能保证任意打乱的成功率。
@@ -133,13 +132,13 @@ Set-Location D:\MaleCNS
 正式训练与求解验证完成后，再导出被选中的 `best-search.pt`。下面使用独立的大模型文件名，保留原 `models/malecns-cube.pt` 及旧训练权重：
 
 ```powershell
-.\scripts\run.ps1 export-model --checkpoint runs/large-value/best-search.pt --output models/malecns-cube-large.pt --force
-.\scripts\start.ps1 -Device cuda
+python -m malecns_cube export-model --checkpoint runs/large-value/best-search.pt --output models/malecns-cube-large.pt --force
+.\start.cmd --device cuda
 ```
 
 本工作区已导出同名大模型，因此重复导出命令带 `--force`；首次导出到不存在的路径可以省略。导出同时生成 `models/malecns-cube-large.json` 模型卡，包含真实图和原始数据指纹、架构、参数及可用验证信息。推理文件不包含优化器恢复状态。
 
-若旧服务仍运行，先在其终端按 `Ctrl+C`，再重新启动。页面地址仍为 <http://127.0.0.1:8765/>；刷新页面并核对模型信息显示 **2,048 节点、141,849 条连接**。服务只在启动时加载模型，修改权重文件或刷新浏览器不会让旧进程自动更换网络。未指定 `-Checkpoint` 时默认首先查找 `models/malecns-cube-large.pt`，不存在才回退至原 `models/malecns-cube.pt` 与历史真实模型，因此大模型导出后可以直接使用普通启动命令。需要明确回退时使用 `.\scripts\start.ps1 -Checkpoint models/malecns-cube.pt`。
+若旧服务仍运行，先在其终端按 `Ctrl+C`，再重新启动。页面地址仍为 <http://127.0.0.1:8765/>；刷新页面并核对模型信息显示 **2,048 节点、141,849 条连接**。服务只在启动时加载模型，修改权重文件或刷新浏览器不会让旧进程自动更换网络。未指定 `-Checkpoint` 时默认首先查找 `models/malecns-cube-large.pt`，不存在才回退至原 `models/malecns-cube.pt` 与历史真实模型，因此大模型导出后可以直接使用普通启动命令。需要明确回退时使用 `.\start.cmd --checkpoint models/malecns-cube.pt`。
 
 ## 正式运行结果记录
 

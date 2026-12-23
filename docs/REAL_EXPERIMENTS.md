@@ -71,9 +71,9 @@
 - 重复运行相同 benchmark 命令成功复用已完成结果，无需重新训练。
 
 ~~~powershell
-.\scripts\run.ps1 benchmark --graph data/processed/malecns-256.npz --dataset data/processed/shallow-depth4.npz --output runs/real-benchmark --seeds 42 43 44 --epochs 12 --batch-size 256 --solver-samples 12 --max-expansions 5000 --max-seconds 3
+python -m malecns_cube benchmark --graph data/processed/malecns-256.npz --dataset data/processed/shallow-depth4.npz --output runs/real-benchmark --seeds 42 43 44 --epochs 12 --batch-size 256 --solver-samples 12 --max-expansions 5000 --max-seconds 3
 python -X utf8 scripts/verify_benchmark.py --benchmark runs/real-benchmark
-.\scripts\run.ps1 visualize --scramble "R U F L" --checkpoint runs/real-benchmark/real-seed42/best.pt --output runs/cube-real-replay.html --no-open
+python -m malecns_cube visualize --scramble "R U F L" --checkpoint runs/real-benchmark/real-seed42/best.pt --output runs/cube-real-replay.html --no-open
 ~~~
 
 ## 尚未覆盖

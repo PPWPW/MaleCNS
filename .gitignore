@@ -15,3 +15,6 @@ data/processed/*
 runs/**/*.pt
 runs/*.html
 runs/.tmp/
+docs/*.docx
+docs/*.pptx
+docs/*.pdf
